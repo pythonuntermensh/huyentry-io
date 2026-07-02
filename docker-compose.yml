@@ -2,92 +2,227 @@ services:
   # ── Infrastructure ──
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: huyentry
-      POSTGRES_PASSWORD: huyentry_dev
-      POSTGRES_DB: huyentry
+      POSTGRES_USER: ${PG_USER:-huyentry}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-huyentry_dev}
+      POSTGRES_DB: ${PG_DATABASE:-huyentry}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U huyentry"]
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-huyentry} -d ${PG_DATABASE:-huyentry}"]
       interval: 3s
-      retries: 10
+      timeout: 3s
+      retries: 20
       start_period: 5s
 
   clickhouse:
     image: clickhouse/clickhouse-server:24-alpine
+    restart: unless-stopped
     environment:
-      CLICKHOUSE_DB: huyentry
-      CLICKHOUSE_USER: huyentry
-      CLICKHOUSE_PASSWORD: huyentry_dev
+      CLICKHOUSE_DB: ${CH_DATABASE:-huyentry}
+      CLICKHOUSE_USER: ${CH_USER:-huyentry}
+      CLICKHOUSE_PASSWORD: ${CH_PASSWORD:-huyentry_dev}
       CLICKHOUSE_DISABLE_MEMORY_TRACKER: "1"
     cap_add:
       - SYS_NICE
     ports:
-      - "8123:8123"
-      - "9000:9000"
+      - "${CLICKHOUSE_HTTP_PORT:-8123}:8123"
+      - "${CLICKHOUSE_NATIVE_PORT:-9000}:9000"
     volumes:
       - ch_data:/var/lib/clickhouse
     healthcheck:
-      test: ["CMD-SHELL", "clickhouse-client --user=huyentry --password=huyentry_dev --query='SELECT 1'"]
+      test: ["CMD-SHELL", "clickhouse-client --user=${CH_USER:-huyentry} --password=${CH_PASSWORD:-huyentry_dev} --query='SELECT 1'"]
       interval: 3s
-      retries: 10
-      start_period: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
 
   rabbitmq:
-    image: rabbitmq:4-alpine
+    image: rabbitmq:4-management-alpine
+    restart: unless-stopped
     environment:
-      RABBITMQ_DEFAULT_USER: huyentry
-      RABBITMQ_DEFAULT_PASS: huyentry_dev
+      RABBITMQ_DEFAULT_USER: ${RMQ_USER:-huyentry}
+      RABBITMQ_DEFAULT_PASS: ${RMQ_PASSWORD:-huyentry_dev}
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
       - rmq_data:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "check_running"]
       interval: 3s
-      retries: 15
+      timeout: 5s
+      retries: 20
       start_period: 10s
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
-      retries: 5
+      timeout: 3s
+      retries: 10
 
   minio:
     image: minio/minio:latest
+    restart: unless-stopped
     command: server /data --console-address :9001
     environment:
-      MINIO_ROOT_USER: huyentry
-      MINIO_ROOT_PASSWORD: huyentry_dev
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-huyentry}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-huyentry_dev}
     ports:
-      - "9001:9001"
-      - "9002:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+      - "${MINIO_API_PORT:-9002}:9000"
     volumes:
       - minio_data:/data
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
+    restart: unless-stopped
     command: start-dev --import-realm
     environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
       KC_HTTP_PORT: 8082
-      KC_HOSTNAME: localhost
+      KC_HOSTNAME: ${KEYCLOAK_HOSTNAME:-localhost}
+      KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME_STRICT_HTTPS: "false"
     ports:
-      - "8082:8082"
+      - "${KEYCLOAK_PORT:-8082}:8082"
     volumes:
-      - ./docker/keycloak:/opt/keycloak/data/import
+      - ./docker/keycloak:/opt/keycloak/data/import:ro
+
+  # ── Huyentry application ──
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    restart: unless-stopped
+    command: sh -c "bun run packages/api/src/db/migrate.ts && bun run packages/api/src/main.ts"
+    environment:
+      DATABASE_URL: postgresql://${PG_USER:-huyentry}:${PG_PASSWORD:-huyentry_dev}@postgres:5432/${PG_DATABASE:-huyentry}
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: ${CH_USER:-huyentry}
+      CLICKHOUSE_PASSWORD: ${CH_PASSWORD:-huyentry_dev}
+      CLICKHOUSE_DATABASE: ${CH_DATABASE:-huyentry}
+      RABBITMQ_URL: amqp://${RMQ_USER:-huyentry}:${RMQ_PASSWORD:-huyentry_dev}@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
+      S3_ENDPOINT: ${S3_ENDPOINT:-minio}
+      S3_PORT: ${S3_PORT:-9000}
+      S3_USE_SSL: ${S3_USE_SSL:-false}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-huyentry-files}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-huyentry}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-huyentry_dev}
+      JWT_SECRET: ${JWT_SECRET:-change_this_to_a_random_string_in_production}
+      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-admin@huyentry.local}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-huyentry_admin}
+      SUPERADMIN_SYNC_PASSWORD: ${SUPERADMIN_SYNC_PASSWORD:-true}
+      SUPERADMIN_MUST_CHANGE_PASSWORD: ${SUPERADMIN_MUST_CHANGE_PASSWORD:-false}
+      INITIAL_PASSWORD_FILE: /data/initial_admin_password.txt
+      OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-Keycloak}
+      OIDC_ISSUER_PUBLIC: ${OIDC_ISSUER_PUBLIC:-http://localhost:8082/realms/huyentry}
+      OIDC_ISSUER_INTERNAL: ${OIDC_ISSUER_INTERNAL:-http://keycloak:8082/realms/huyentry}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-huyentry-web}
+      OIDC_TOKEN_ENDPOINT: ${OIDC_TOKEN_ENDPOINT:-http://keycloak:8082/realms/huyentry/protocol/openid-connect/token}
+      OIDC_USERINFO_ENDPOINT: ${OIDC_USERINFO_ENDPOINT:-http://keycloak:8082/realms/huyentry/protocol/openid-connect/userinfo}
+      INGEST_PORT: 3000
+      API_PORT: 3001
+    ports:
+      - "${INGEST_PORT:-3000}:3000"
+      - "${API_PORT:-3001}:3001"
+    volumes:
+      - api_data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      keycloak:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/api/health >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: ${CH_USER:-huyentry}
+      CLICKHOUSE_PASSWORD: ${CH_PASSWORD:-huyentry_dev}
+      CLICKHOUSE_DATABASE: ${CH_DATABASE:-huyentry}
+      RABBITMQ_URL: amqp://${RMQ_USER:-huyentry}:${RMQ_PASSWORD:-huyentry_dev}@rabbitmq:5672
+    depends_on:
+      api:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  alerter:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.alerter
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${PG_USER:-huyentry}:${PG_PASSWORD:-huyentry_dev}@postgres:5432/${PG_DATABASE:-huyentry}
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://${RMQ_USER:-huyentry}:${RMQ_PASSWORD:-huyentry_dev}@rabbitmq:5672
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8080}
+    depends_on:
+      api:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+    restart: unless-stopped
+    environment:
+      API_URL: ${PUBLIC_API_URL:-http://127.0.0.1:3001}
+      INGEST_URL: ${PUBLIC_INGEST_URL:-http://127.0.0.1:3000}
+      OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-Keycloak}
+      OIDC_ISSUER_PUBLIC: ${OIDC_ISSUER_PUBLIC:-http://localhost:8082/realms/huyentry}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-huyentry-web}
+      NUXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://127.0.0.1:3001}
+      NUXT_PUBLIC_INGEST_URL: ${PUBLIC_INGEST_URL:-http://127.0.0.1:3000}
+      NUXT_PUBLIC_OIDC_PROVIDER_NAME: ${OIDC_PROVIDER_NAME:-Keycloak}
+      NUXT_PUBLIC_OIDC_ISSUER: ${OIDC_ISSUER_PUBLIC:-http://localhost:8082/realms/huyentry}
+      NUXT_PUBLIC_OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-huyentry-web}
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   pg_data:
@@ -95,3 +230,4 @@ volumes:
   rmq_data:
   redis_data:
   minio_data:
+  api_data:

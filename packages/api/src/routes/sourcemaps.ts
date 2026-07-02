@@ -163,7 +163,7 @@ export const sourcemapRoutes = new Elysia({ prefix: '/api/projects' })
 
     set.headers['Content-Type'] = 'application/json';
     set.headers['Cache-Control'] = 'public, max-age=31536000, immutable';
-    return new Response(buffer);
+    return new Response(buffer as BodyInit);
   })
 
   // ── Delete all source maps for a release ──

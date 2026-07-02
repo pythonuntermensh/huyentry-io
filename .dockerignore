@@ -1,0 +1,14 @@
+.git
+.DS_Store
+.env
+.env.local
+node_modules
+**/node_modules
+packages/web/.nuxt
+packages/web/.output
+packages/web/dist
+**/__pycache__
+*.log
+.data
+data
+docker-compose.override.yml

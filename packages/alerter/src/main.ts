@@ -7,9 +7,10 @@ const redis = new Redis(process.env.REDIS_URL || 'redis://localhost:6379');
 
 const EXCHANGES = { ALERTS: 'alerts.pending' } as const;
 const QUEUES = { ALERT_DISPATCH: 'alerts.dispatch' } as const;
+const APP_PUBLIC_URL = process.env.APP_PUBLIC_URL || 'http://localhost:8080';
 
 interface AlertPayload {
-  type: 'issue.created' | 'issue.reopened' | 'issue.escalated';
+  type: 'new_issue' | 're_opened' | 'escalating' | 'error_spike';
   issue_id: string;
   project_id: string;
   title: string;
@@ -86,7 +87,7 @@ function formatAlertMessage(payload: AlertPayload, severity: string): string {
     `🔴 Type: ${payload.exception_type}`,
     `🕐 Time: ${new Date(payload.timestamp).toISOString()}`,
     '',
-    `<a href="http://localhost:8080/issues/${payload.issue_id}">View in Huyentry →</a>`,
+    `<a href="${APP_PUBLIC_URL}/issues/${payload.issue_id}">View in Huyentry →</a>`,
   ].join('\n');
 }
 
@@ -101,7 +102,7 @@ function formatCriticalMessage(payload: AlertPayload): string {
     `🔴 Type: ${payload.exception_type}`,
     `🕐 Time: ${new Date(payload.timestamp).toISOString()}`,
     '',
-    `<a href="http://localhost:8080/issues/${payload.issue_id}">View in Huyentry →</a>`,
+    `<a href="${APP_PUBLIC_URL}/issues/${payload.issue_id}">View in Huyentry →</a>`,
   ].join('\n');
 }
 
@@ -183,6 +184,7 @@ async function main() {
   const channel = await conn.createChannel();
   channel.prefetch(5);
 
+  await channel.assertExchange(EXCHANGES.ALERTS, 'fanout', { durable: true });
   await channel.assertQueue(QUEUES.ALERT_DISPATCH, { durable: true });
   await channel.bindQueue(QUEUES.ALERT_DISPATCH, EXCHANGES.ALERTS, '');
 

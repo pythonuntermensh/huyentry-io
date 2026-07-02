@@ -2,14 +2,22 @@ FROM oven/bun:1-alpine AS base
 WORKDIR /app
 
 FROM base AS deps
-COPY package.json bun.lockb* ./
-COPY packages/web/package.json packages/web/
+COPY package.json bun.lock ./
+COPY packages ./packages
 RUN bun install --frozen-lockfile
 
+FROM deps AS build
+ENV NUXT_TELEMETRY_DISABLED=1
+RUN bun run --cwd packages/web build
+
 FROM base
-COPY --from=deps /app/node_modules /app/node_modules
-COPY packages/web /app/packages/web
+COPY --from=build /app/packages/web/.output /app/.output
+
+ENV HOST=0.0.0.0
+ENV PORT=8080
+ENV NITRO_HOST=0.0.0.0
+ENV NITRO_PORT=8080
 
 EXPOSE 8080
 
-CMD ["bun", "run", "--hot", "packages/web/nuxt.config.ts"]
+CMD ["bun", "run", "/app/.output/server/index.mjs"]

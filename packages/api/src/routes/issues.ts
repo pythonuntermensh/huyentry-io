@@ -5,6 +5,7 @@ import { getClickhouse } from '../db/clickhouse';
 import { requireAuth } from '../middleware/auth';
 
 const { issues, issueEvents, projects } = schema;
+const issueStatuses = ['unresolved', 'resolved', 'ignored', 'escalating'] as const;
 
 export const issueRoutes = new Elysia({ prefix: '/api/issues' })
   // ── List Issues ──
@@ -14,6 +15,8 @@ export const issueRoutes = new Elysia({ prefix: '/api/issues' })
 
     const conditions = [];
     const searchTerm = query?.search as string | undefined;
+    const limit = Number(query?.limit || 25);
+    const offset = Number(query?.offset || 0);
 
     // Filter by project
     if (query?.projectId) {
@@ -27,7 +30,9 @@ export const issueRoutes = new Elysia({ prefix: '/api/issues' })
       conditions.push(inArray(issues.projectId, orgProjects.map(p => p.id)));
     }
 
-    if (query?.status) conditions.push(eq(issues.status, query.status));
+    if (query?.status && issueStatuses.includes(query.status as any)) {
+      conditions.push(eq(issues.status, query.status as typeof issueStatuses[number]));
+    }
     if (query?.level) conditions.push(eq(issues.level, query.level));
     if (query?.assignedTo) conditions.push(eq(issues.assignedTo, query.assignedTo));
 
@@ -48,8 +53,8 @@ export const issueRoutes = new Elysia({ prefix: '/api/issues' })
         .from(issues)
         .where(where)
         .orderBy(desc(issues.lastSeen))
-        .limit(query?.limit || 25)
-        .offset(query?.offset || 0),
+        .limit(limit)
+        .offset(offset),
       db.select({ count: count() }).from(issues).where(where),
     ]);
 
@@ -206,7 +211,7 @@ export const issueRoutes = new Elysia({ prefix: '/api/issues' })
       `,
       query_params: projectId ? { pid: projectId } : {},
     });
-    const eventsData = await totalEvents.json();
+    const eventsData = await totalEvents.json() as { data?: { total?: string | number }[] };
 
     return {
       unresolved: unresolved[0]?.count || 0,

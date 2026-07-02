@@ -9,5 +9,8 @@
     "packages/sdks/js",
     "packages/sdks/vue",
     "packages/sdks/node"
-  ]
+  ],
+  "devDependencies": {
+    "bun-types": "^1.3.14"
+  }
 }

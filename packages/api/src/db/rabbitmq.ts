@@ -1,7 +1,7 @@
 import amqp from 'amqplib';
-import type { Channel, Connection } from 'amqplib';
+import type { Channel } from 'amqplib';
 
-let connection: Connection | null = null;
+let connection: any = null;
 let channel: Channel | null = null;
 
 export const EXCHANGES = {
@@ -20,23 +20,24 @@ export async function getRabbitMQChannel(): Promise<Channel> {
 
   const url = process.env.RABBITMQ_URL || 'amqp://huyentry:huyentry_dev@localhost:5672';
   connection = await amqp.connect(url);
-  channel = await connection.createChannel();
+  const ch = await connection.createChannel() as Channel;
+  channel = ch;
 
   // Declare exchanges
-  await channel.assertExchange(EXCHANGES.EVENTS, 'fanout', { durable: true });
-  await channel.assertExchange(EXCHANGES.ALERTS, 'fanout', { durable: true });
+  await ch.assertExchange(EXCHANGES.EVENTS, 'fanout', { durable: true });
+  await ch.assertExchange(EXCHANGES.ALERTS, 'fanout', { durable: true });
 
   // Declare queues
-  await channel.assertQueue(QUEUES.EVENT_NORMALIZE, { durable: true });
-  await channel.assertQueue(QUEUES.EVENT_STORE, { durable: true });
-  await channel.assertQueue(QUEUES.ALERT_DISPATCH, { durable: true });
+  await ch.assertQueue(QUEUES.EVENT_NORMALIZE, { durable: true });
+  await ch.assertQueue(QUEUES.EVENT_STORE, { durable: true });
+  await ch.assertQueue(QUEUES.ALERT_DISPATCH, { durable: true });
 
   // Bind queues to exchanges
-  await channel.bindQueue(QUEUES.EVENT_NORMALIZE, EXCHANGES.EVENTS, '');
-  await channel.bindQueue(QUEUES.EVENT_STORE, EXCHANGES.EVENTS, '');
-  await channel.bindQueue(QUEUES.ALERT_DISPATCH, EXCHANGES.ALERTS, '');
+  await ch.bindQueue(QUEUES.EVENT_NORMALIZE, EXCHANGES.EVENTS, '');
+  await ch.bindQueue(QUEUES.EVENT_STORE, EXCHANGES.EVENTS, '');
+  await ch.bindQueue(QUEUES.ALERT_DISPATCH, EXCHANGES.ALERTS, '');
 
-  return channel;
+  return ch;
 }
 
 export async function publishEvent(event: Record<string, unknown>): Promise<void> {

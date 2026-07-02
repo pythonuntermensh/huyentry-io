@@ -11,13 +11,15 @@ export const projectRoutes = new Elysia({ prefix: '/api/projects' })
   .get('/', async ({ request, headers, set, query }) => {
     const auth = await requireAuth(request.headers);
     if ('error' in auth) { set.status = auth.status; return { error: auth.error }; }
+    const limit = Number(query?.limit || 50);
+    const offset = Number(query?.offset || 0);
 
     const list = await db.select()
       .from(projects)
       .where(eq(projects.organizationId, auth.user.organizationId))
       .orderBy(desc(projects.updatedAt))
-      .limit(query?.limit || 50)
-      .offset(query?.offset || 0);
+      .limit(limit)
+      .offset(offset);
 
     const total = await db.select({ count: count() })
       .from(projects)

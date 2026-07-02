@@ -5,17 +5,18 @@ const ch = createClient({
   url: process.env.CLICKHOUSE_URL || 'http://localhost:8123',
   username: process.env.CLICKHOUSE_USER || 'huyentry',
   password: process.env.CLICKHOUSE_PASSWORD || 'huyentry_dev',
-  database: 'huyentry',
+  database: process.env.CLICKHOUSE_DATABASE || 'huyentry',
 });
 
 const EXCHANGES = { EVENTS: 'events.ingested' } as const;
 const QUEUES = { EVENT_STORE: 'events.store' } as const;
+const CLICKHOUSE_DATABASE = process.env.CLICKHOUSE_DATABASE || 'huyentry';
 
 async function storeEvent(event: any) {
   const timestamp = new Date(event.timestamp);
 
   await ch.insert({
-    table: 'events',
+    table: `${CLICKHOUSE_DATABASE}.events`,
     values: [{
       event_id: event.event_id,
       project_id: event.project_id,
@@ -47,7 +48,7 @@ async function storeEvent(event: any) {
   const hourStart = new Date(timestamp);
   hourStart.setMinutes(0, 0, 0);
   await ch.insert({
-    table: 'event_hourly_stats',
+    table: `${CLICKHOUSE_DATABASE}.event_hourly_stats`,
     values: [{
       project_id: event.project_id,
       issue_id: event._issue_id || '00000000-0000-0000-0000-000000000000',
@@ -68,6 +69,7 @@ async function main() {
   const channel = await conn.createChannel();
   channel.prefetch(10);
 
+  await channel.assertExchange(EXCHANGES.EVENTS, 'fanout', { durable: true });
   await channel.assertQueue(QUEUES.EVENT_STORE, { durable: true });
   await channel.bindQueue(QUEUES.EVENT_STORE, EXCHANGES.EVENTS, '');
 

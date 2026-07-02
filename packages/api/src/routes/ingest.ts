@@ -13,6 +13,7 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
   // ── Ingest error event (called by SDKs) ──
   .post('/:dsnKey', async ({ params, body, request, set }) => {
     const { dsnKey } = params;
+    const payload = body as any;
 
     // Resolve project by DSN public key
     const [project] = await db
@@ -42,38 +43,38 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
 
     // Normalize incoming event
     const event = {
-      event_id: body.event_id || crypto.randomUUID(),
+      event_id: payload.event_id || crypto.randomUUID(),
       project_id: project.id,
-      timestamp: body.timestamp || new Date().toISOString(),
-      environment: body.environment || body.tags?.environment || 'production',
-      release: body.release || body.tags?.release,
-      exception_type: body.exception?.values?.[0]?.type || body.exception?.type || 'Unknown',
-      exception_value: body.exception?.values?.[0]?.value || body.exception?.value || '',
-      exception_mechanism: body.exception?.values?.[0]?.mechanism?.type || body.exception?.mechanism?.type,
-      stack_trace: body.exception?.values?.[0]?.stacktrace?.frames
-        ? JSON.stringify(body.exception.values[0].stacktrace.frames)
-        : JSON.stringify(body.exception?.stacktrace?.frames || []),
-      breadcrumbs: JSON.stringify(body.breadcrumbs || []),
-      tags: body.tags || {},
-      user_id: body.user?.id,
-      user_email: body.user?.email,
-      user_ip: body.user?.ip_address || clientIp,
+      timestamp: payload.timestamp || new Date().toISOString(),
+      environment: payload.environment || payload.tags?.environment || 'production',
+      release: payload.release || payload.tags?.release,
+      exception_type: payload.exception?.values?.[0]?.type || payload.exception?.type || 'Unknown',
+      exception_value: payload.exception?.values?.[0]?.value || payload.exception?.value || '',
+      exception_mechanism: payload.exception?.values?.[0]?.mechanism?.type || payload.exception?.mechanism?.type,
+      stack_trace: payload.exception?.values?.[0]?.stacktrace?.frames
+        ? JSON.stringify(payload.exception.values[0].stacktrace.frames)
+        : JSON.stringify(payload.exception?.stacktrace?.frames || []),
+      breadcrumbs: JSON.stringify(payload.breadcrumbs || []),
+      tags: payload.tags || {},
+      user_id: payload.user?.id,
+      user_email: payload.user?.email,
+      user_ip: payload.user?.ip_address || clientIp,
       contexts: JSON.stringify({
-        os: body.contexts?.os || { name: os },
-        browser: body.contexts?.browser || { name: browser },
-        runtime: body.contexts?.runtime,
-        device: body.contexts?.device,
+        os: payload.contexts?.os || { name: os },
+        browser: payload.contexts?.browser || { name: browser },
+        runtime: payload.contexts?.runtime,
+        device: payload.contexts?.device,
       }),
-      request_url: body.request?.url,
-      request_method: body.request?.method,
-      request_headers: JSON.stringify(body.request?.headers || {}),
-      sdk_name: body.sdk?.name,
-      sdk_version: body.sdk?.version,
-      extra: JSON.stringify(body.extra || {}),
+      request_url: payload.request?.url,
+      request_method: payload.request?.method,
+      request_headers: JSON.stringify(payload.request?.headers || {}),
+      sdk_name: payload.sdk?.name,
+      sdk_version: payload.sdk?.version,
+      extra: JSON.stringify(payload.extra || {}),
       // Raw for fingerprinting
-      _raw_exception_type: body.exception?.values?.[0]?.type || body.exception?.type || '',
-      _raw_exception_value: body.exception?.values?.[0]?.value || body.exception?.value || '',
-      _raw_stack_text: body.exception?.values?.[0]?.stacktrace?.frames
+      _raw_exception_type: payload.exception?.values?.[0]?.type || payload.exception?.type || '',
+      _raw_exception_value: payload.exception?.values?.[0]?.value || payload.exception?.value || '',
+      _raw_stack_text: payload.exception?.values?.[0]?.stacktrace?.frames
         ?.map((f: any) => `at ${f.function || 'anonymous'} (${f.filename || 'unknown'}:${f.lineno || 0})`)
         .join('\n') || '',
     };
@@ -89,6 +90,7 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
 
     // Find existing issue or create new (must run BEFORE publishEvent for _issue_id)
     let issueId: string;
+    let isNewIssue = false;
     const [existingIssue] = await db.select({ id: issues.id, eventCount: issues.eventCount })
       .from(issues)
       .where(and(eq(issues.projectId, project.id), eq(issues.fingerprint, fingerprint)))
@@ -105,6 +107,7 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
         })
         .where(eq(issues.id, issueId));
     } else {
+      isNewIssue = true;
       const [newIssue] = await db.insert(issues).values({
         projectId: project.id,
         fingerprint,
@@ -138,14 +141,18 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
 
     // Publish to queue (for ClickHouse + alerts) with issue_id attached
     await publishEvent({ ...event, _issue_id: issueId });
-    await publishAlert({
-      type: 'new_event',
-      project_id: project.id,
-      event_id: event.event_id,
-      timestamp: event.timestamp,
-      exception_type: event.exception_type,
-      environment: event.environment,
-    });
+    if (isNewIssue) {
+      await publishAlert({
+        type: 'new_issue',
+        issue_id: issueId,
+        project_id: project.id,
+        event_id: event.event_id,
+        title,
+        timestamp: event.timestamp,
+        exception_type: event.exception_type,
+        environment: event.environment,
+      });
+    }
 
     // Write event metadata
     await db.insert(issueEvents).values({

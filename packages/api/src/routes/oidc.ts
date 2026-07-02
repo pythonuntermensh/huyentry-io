@@ -5,24 +5,36 @@ import { createSession, hashPassword } from '../services/auth';
 
 const { users } = schema;
 
-// OIDC Discovery endpoint for Keycloak
-const OIDC_ISSUER = process.env.OIDC_ISSUER || 'http://localhost:8082/realms/huyentry';
+// OIDC can point to the bundled Keycloak or any external OpenID Connect provider.
+// PUBLIC is sent to the browser. INTERNAL is used by the API container for token/userinfo calls.
+const OIDC_PROVIDER_NAME = process.env.OIDC_PROVIDER_NAME || 'Keycloak';
+const OIDC_ISSUER_PUBLIC = process.env.OIDC_ISSUER_PUBLIC || process.env.OIDC_ISSUER || 'http://localhost:8082/realms/huyentry';
+const OIDC_ISSUER_INTERNAL = process.env.OIDC_ISSUER_INTERNAL || process.env.OIDC_ISSUER || OIDC_ISSUER_PUBLIC;
 const OIDC_CLIENT_ID = process.env.OIDC_CLIENT_ID || 'huyentry-web';
+const OIDC_TOKEN_ENDPOINT = process.env.OIDC_TOKEN_ENDPOINT;
+const OIDC_USERINFO_ENDPOINT = process.env.OIDC_USERINFO_ENDPOINT;
 
 async function getOidcConfig() {
-  const res = await fetch(`${OIDC_ISSUER}/.well-known/openid-configuration`);
+  const res = await fetch(`${OIDC_ISSUER_INTERNAL}/.well-known/openid-configuration`);
   if (!res.ok) throw new Error('OIDC discovery failed');
-  return res.json() as Promise<{
+  const config = await res.json() as {
     token_endpoint: string;
     userinfo_endpoint: string;
     authorization_endpoint: string;
-  }>;
+  };
+
+  return {
+    token_endpoint: OIDC_TOKEN_ENDPOINT || config.token_endpoint,
+    userinfo_endpoint: OIDC_USERINFO_ENDPOINT || config.userinfo_endpoint,
+    authorization_endpoint: config.authorization_endpoint,
+  };
 }
 
 export const oidcRoutes = new Elysia({ prefix: '/auth/oidc' })
   // Get OIDC config for frontend (issuer, client_id)
   .get('/config', () => ({
-    issuer: OIDC_ISSUER,
+    providerName: OIDC_PROVIDER_NAME,
+    issuer: OIDC_ISSUER_PUBLIC,
     clientId: OIDC_CLIENT_ID,
   }))
 

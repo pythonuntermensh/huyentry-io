@@ -9,7 +9,7 @@ export function getClickhouse(): ClickHouseClient {
       url: process.env.CLICKHOUSE_URL || 'http://localhost:8123',
       username: process.env.CLICKHOUSE_USER || 'huyentry',
       password: process.env.CLICKHOUSE_PASSWORD || 'huyentry_dev',
-      database: 'huyentry',
+      database: process.env.CLICKHOUSE_DATABASE || 'huyentry',
     });
   }
   return client;
@@ -17,9 +17,12 @@ export function getClickhouse(): ClickHouseClient {
 
 export async function initClickhouse(): Promise<void> {
   const ch = getClickhouse();
+  const database = process.env.CLICKHOUSE_DATABASE || 'huyentry';
+  await ch.exec({ query: `CREATE DATABASE IF NOT EXISTS ${database}` });
+
   await ch.exec({
     query: `
-      CREATE TABLE IF NOT EXISTS huyentry.events (
+      CREATE TABLE IF NOT EXISTS ${database}.events (
         event_id UUID,
         project_id UUID,
         issue_id UUID,
@@ -52,7 +55,7 @@ export async function initClickhouse(): Promise<void> {
 
   await ch.exec({
     query: `
-      CREATE TABLE IF NOT EXISTS huyentry.event_hourly_stats (
+      CREATE TABLE IF NOT EXISTS ${database}.event_hourly_stats (
         project_id UUID,
         issue_id UUID,
         hour DateTime,

@@ -18,23 +18,46 @@ Self-hosted error tracking & monitoring platform with AI-first approach.
 cp .env.example .env
 
 # Start all services
-docker compose up -d
-
-# Run database migrations
-docker compose exec api bun run packages/api/src/db/migrate.ts
+docker compose up --build
 
 # Open frontend
 open http://localhost:8080
 ```
 
+`docker compose up` starts PostgreSQL, ClickHouse, RabbitMQ, Redis, MinIO, Keycloak, API, worker, alerter, and web. The API runs PostgreSQL migrations automatically before starting.
+
+The frontend is served at `http://localhost:8080`. Browser-facing API URLs default to `http://127.0.0.1:3001` and `http://127.0.0.1:3000` so they do not collide with other local dev servers bound to `localhost`.
+
 ## First Login
 
 On first deploy, a superadmin is created:
 - Email: from `SUPERADMIN_EMAIL` in `.env` (default: `admin@huyentry.local`)
-- Password: randomly generated, printed in API container logs
+- Password: from `SUPERADMIN_PASSWORD` in `.env` (default: `huyentry_admin`)
 - File: `/data/initial_admin_password.txt` inside the API container
 
-You will be forced to change password on first login.
+For local Docker runs, `SUPERADMIN_SYNC_PASSWORD=true` keeps the existing superadmin password synchronized with `.env`. Set it to `false` outside development.
+
+Read the current bootstrap password:
+
+```bash
+docker compose logs api | grep -A6 "INITIAL SUPERADMIN"
+docker compose exec api cat /data/initial_admin_password.txt
+```
+
+## Local Keycloak Login
+
+The bundled Keycloak is available at `http://localhost:8082/admin`.
+
+- Admin: `admin` / `admin`
+- Demo user: `demo@huyentry.local` / `demo123`
+- Realm: `huyentry`
+- Client ID: `huyentry-web`
+
+To use an external OIDC provider, update the `OIDC_*` values in `.env`.
+
+## Replaceable Storage
+
+MinIO is the default S3-compatible provider. To use another provider, update `S3_ENDPOINT`, `S3_PORT`, `S3_USE_SSL`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY` in `.env`.
 
 ## Architecture
 
@@ -77,6 +100,7 @@ const huyentry = new Huyentry({ dsn: '...' });
 | worker | — | Event processor |
 | alerter | — | Alert dispatcher |
 | web | 8080 | Nuxt frontend |
+| keycloak | 8082 | Local OIDC provider |
 | postgres | 5432 | Metadata DB |
 | clickhouse | 8123, 9000 | Events DB |
 | rabbitmq | 5672, 15672 | Message queue |

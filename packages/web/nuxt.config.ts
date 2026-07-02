@@ -6,8 +6,11 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   runtimeConfig: {
     public: {
-      apiUrl: process.env.API_URL || 'http://localhost:3001',
-      ingestUrl: process.env.INGEST_URL || 'http://localhost:3000',
+      apiUrl: process.env.NUXT_PUBLIC_API_URL || process.env.API_URL || 'http://127.0.0.1:3001',
+      ingestUrl: process.env.NUXT_PUBLIC_INGEST_URL || process.env.INGEST_URL || 'http://127.0.0.1:3000',
+      oidcProviderName: process.env.NUXT_PUBLIC_OIDC_PROVIDER_NAME || process.env.OIDC_PROVIDER_NAME || 'Keycloak',
+      oidcIssuer: process.env.NUXT_PUBLIC_OIDC_ISSUER || process.env.OIDC_ISSUER_PUBLIC || 'http://localhost:8082/realms/huyentry',
+      oidcClientId: process.env.NUXT_PUBLIC_OIDC_CLIENT_ID || process.env.OIDC_CLIENT_ID || 'huyentry-web',
     },
   },
   app: {

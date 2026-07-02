@@ -45,7 +45,7 @@
           <!-- OIDC Login -->
           <button type="button" @click="loginWithOIDC" class="btn-secondary w-full justify-center text-sm">
             <Icon name="ph:shield" class="text-lg" />
-            <span>Sign in with Keycloak</span>
+            <span>Sign in with {{ oidcProviderName }}</span>
           </button>
         </form>
       </div>
@@ -76,6 +76,7 @@
 <script setup lang="ts">
 const auth = useAuthStore();
 const router = useRouter();
+const config = useRuntimeConfig();
 
 const email = ref('');
 const password = ref('');
@@ -84,6 +85,7 @@ const loading = ref(false);
 const require2FA = ref(false);
 const twoFAEmail = ref('');
 const twoFACode = ref('');
+const oidcProviderName = computed(() => String(config.public.oidcProviderName || 'OIDC'));
 
 async function handleLogin() {
   error.value = '';
@@ -118,9 +120,25 @@ const handle2FA = async () => {
   }
 }
 
-const loginWithOIDC = () => {
-  const issuer = 'http://localhost:8082/realms/huyentry';
-  const clientId = 'huyentry-web';
+const loginWithOIDC = async () => {
+  error.value = '';
+  let issuer = String(config.public.oidcIssuer || '');
+  let clientId = String(config.public.oidcClientId || 'huyentry-web');
+
+  try {
+    const res = await fetch(`${config.public.apiUrl}/auth/oidc/config`);
+    if (res.ok) {
+      const oidc = await res.json();
+      issuer = oidc.issuer || issuer;
+      clientId = oidc.clientId || clientId;
+    }
+  } catch {}
+
+  if (!issuer || !clientId) {
+    error.value = 'OIDC provider is not configured';
+    return;
+  }
+
   const redirectUri = window.location.origin + '/oidc-callback';
   const authUrl = `${issuer}/protocol/openid-connect/auth?` +
     `client_id=${clientId}&` +
