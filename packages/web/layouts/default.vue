@@ -1,88 +1,109 @@
 <template>
-  <div class="flex h-screen bg-bg-dark">
-    <!-- Sidebar -->
-    <aside class="w-60 flex-shrink-0 bg-bg border-r border-surface-hover flex flex-col">
-      <!-- Logo -->
-      <div class="px-5 py-4 border-b border-surface-hover">
-        <NuxtLink to="/dashboard" class="flex items-center gap-2">
-          <div class="w-8 h-8 bg-primary rounded-lg flex items-center justify-center shadow-lg shadow-primary/20">
-            <span class="text-white text-sm font-bold">H</span>
+  <div class="min-h-screen bg-bg-dark text-text md:flex">
+    <aside class="hidden w-64 shrink-0 border-r border-surface-hover bg-bg md:flex md:flex-col">
+      <div class="border-b border-surface-hover px-4 py-4">
+        <NuxtLink to="/dashboard" class="flex items-center gap-3">
+          <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-sm font-black text-white shadow-lg shadow-primary/20">
+            H
           </div>
-          <span class="text-sm font-semibold text-text tracking-tight">huyentry.io</span>
+          <div class="min-w-0">
+            <div class="text-sm font-bold tracking-tight text-text">huyentry.io</div>
+            <div class="text-[11px] font-medium text-text-dim">Error intelligence</div>
+          </div>
         </NuxtLink>
+        <div class="mt-4 flex items-center justify-between rounded-lg border border-surface-hover bg-bg-dark px-3 py-2">
+          <span class="flex items-center gap-2 text-xs font-semibold text-text-muted">
+            <span class="h-2 w-2 rounded-full bg-success shadow-[0_0_16px_rgba(47,191,113,0.65)]" />
+            Self-hosted
+          </span>
+          <span class="badge badge-info text-[10px]">Ops</span>
+        </div>
       </div>
 
-      <!-- Nav -->
-      <nav class="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
-        <NuxtLink to="/dashboard" class="sidebar-link" :class="{ active: $route.path === '/dashboard' }">
-          <Icon name="ph:squares-four" />
-          <span>Dashboard</span>
-        </NuxtLink>
-        <NuxtLink to="/issues" class="sidebar-link" :class="{ active: $route.path.startsWith('/issues') }">
-          <Icon name="ph:bug" />
-          <span>Issues</span>
-        </NuxtLink>
+      <nav class="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+        <section class="space-y-1">
+          <div class="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-text-dim">Monitor</div>
+          <NuxtLink to="/dashboard" class="sidebar-link" :class="{ active: $route.path === '/dashboard' }">
+            <Icon name="ph:squares-four" />
+            <span>Dashboard</span>
+          </NuxtLink>
+          <NuxtLink to="/issues" class="sidebar-link" :class="{ active: $route.path.startsWith('/issues') }">
+            <Icon name="ph:bug" />
+            <span>Issues</span>
+          </NuxtLink>
+          <NuxtLink v-if="auth.isAdmin" to="/alerts" class="sidebar-link" :class="{ active: $route.path.startsWith('/alerts') }">
+            <Icon name="ph:bell" />
+            <span>Alerts</span>
+          </NuxtLink>
+        </section>
 
-        <div class="h-px bg-surface-hover my-3 mx-3" />
+        <section class="space-y-1">
+          <div class="flex items-center justify-between px-3 pb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-text-dim">Projects</span>
+            <NuxtLink v-if="auth.isAdmin" to="/projects" class="text-text-dim transition-colors hover:text-text" title="Manage projects">
+              <Icon name="ph:plus-circle" />
+            </NuxtLink>
+          </div>
+          <NuxtLink
+            v-for="project in projects"
+            :key="project.id"
+            :to="`/projects/${project.id}`"
+            class="sidebar-link text-xs"
+            :class="{ active: $route.params.id === project.id }"
+          >
+            <Icon name="ph:folder" class="text-sm" />
+            <span class="truncate">{{ project.name }}</span>
+          </NuxtLink>
+          <NuxtLink v-if="auth.isAdmin" to="/projects" class="sidebar-link text-xs">
+            <Icon name="ph:plus" class="text-sm" />
+            <span>Manage Projects</span>
+          </NuxtLink>
+        </section>
 
-        <div class="px-3 py-1 text-xs font-semibold text-text-dim uppercase tracking-wider">Projects</div>
-        <NuxtLink
-          v-for="project in projects"
-          :key="project.id"
-          :to="`/projects/${project.id}`"
-          class="sidebar-link text-xs"
-          :class="{ active: $route.params.id === project.id }"
-        >
-          <Icon name="ph:folder" class="text-sm" />
-          <span class="truncate">{{ project.name }}</span>
-        </NuxtLink>
-        <NuxtLink v-if="auth.isAdmin" to="/projects" class="sidebar-link text-xs text-text-dim">
-          <Icon name="ph:plus" class="text-sm" />
-          <span>Add Project</span>
-        </NuxtLink>
-
-        <div v-if="auth.isAdmin" class="h-px bg-surface-hover my-3 mx-3" />
-
-        <NuxtLink v-if="auth.isAdmin" to="/alerts" class="sidebar-link" :class="{ active: $route.path.startsWith('/alerts') }">
-          <Icon name="ph:bell" />
-          <span>Alerts</span>
-        </NuxtLink>
-        <NuxtLink to="/settings" class="sidebar-link" :class="{ active: $route.path.startsWith('/settings') }">
-          <Icon name="ph:gear" />
-          <span>Settings</span>
-        </NuxtLink>
-        <NuxtLink v-if="auth.isAdmin" to="/integrations" class="sidebar-link" :class="{ active: $route.path === '/integrations' }">
-          <Icon name="ph:plug" />
-          <span>Integrations</span>
-        </NuxtLink>
-
-        <div class="px-3 py-1 text-xs font-semibold text-text-dim uppercase tracking-wider mt-3">Future</div>
-        <div class="sidebar-link opacity-50 cursor-not-allowed">
-          <Icon name="ph:robot" />
-          <span>AI Agent</span>
-          <span class="ml-auto badge badge-info">Soon</span>
-        </div>
+        <section class="space-y-1">
+          <div class="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-text-dim">System</div>
+          <NuxtLink to="/settings" class="sidebar-link" :class="{ active: $route.path.startsWith('/settings') }">
+            <Icon name="ph:gear" />
+            <span>Settings</span>
+          </NuxtLink>
+          <NuxtLink v-if="auth.isAdmin" to="/integrations" class="sidebar-link" :class="{ active: $route.path === '/integrations' }">
+            <Icon name="ph:plug" />
+            <span>Integrations</span>
+          </NuxtLink>
+          <div class="sidebar-link opacity-60">
+            <Icon name="ph:robot" />
+            <span>AI Agent</span>
+            <span class="ml-auto badge badge-info text-[10px]">Soon</span>
+          </div>
+        </section>
       </nav>
 
-      <!-- User -->
-      <div class="px-4 py-3 border-t border-surface-hover">
-        <div class="flex items-center gap-3">
-          <div class="w-8 h-8 bg-primary rounded-lg flex items-center justify-center text-xs font-bold text-white">
-            {{ auth.user?.email?.[0]?.toUpperCase() }}
+      <div class="border-t border-surface-hover p-3">
+        <div class="flex items-center gap-3 rounded-lg border border-surface-hover bg-bg-dark p-3">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-active text-xs font-bold text-text">
+            {{ userInitial }}
           </div>
-          <div class="flex-1 min-w-0">
-            <div class="text-xs font-medium text-text truncate">{{ auth.user?.email }}</div>
-            <div class="text-[10px] text-text-dim">{{ auth.user?.role }}</div>
+          <div class="min-w-0 flex-1">
+            <div class="truncate text-xs font-semibold text-text">{{ auth.user?.email }}</div>
+            <div class="text-[10px] font-medium uppercase tracking-wider text-text-dim">{{ auth.user?.role }}</div>
           </div>
-          <button @click="auth.logout()" class="text-text-dim hover:text-text transition-colors" title="Logout">
+          <button @click="auth.logout()" class="btn-icon text-text-dim hover:text-text" title="Logout">
             <Icon name="ph:sign-out" class="text-lg" />
           </button>
         </div>
       </div>
     </aside>
 
-    <!-- Main -->
-    <main class="flex-1 overflow-y-auto">
+    <main class="min-w-0 flex-1">
+      <div class="flex items-center justify-between border-b border-surface-hover bg-bg px-4 py-3 md:hidden">
+        <NuxtLink to="/dashboard" class="flex items-center gap-2">
+          <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-xs font-black text-white">H</div>
+          <span class="text-sm font-bold">huyentry.io</span>
+        </NuxtLink>
+        <button @click="auth.logout()" class="btn-icon text-text-dim" title="Logout">
+          <Icon name="ph:sign-out" />
+        </button>
+      </div>
       <slot />
     </main>
   </div>
@@ -94,9 +115,9 @@ const config = useRuntimeConfig();
 
 interface Project { id: string; name: string; slug: string; }
 const projects = ref<Project[]>([]);
+const userInitial = computed(() => auth.user?.email?.[0]?.toUpperCase() || 'H');
 
 onMounted(async () => {
-  // Token already loaded by auth-init plugin
   if (!auth.isAuthenticated) {
     navigateTo('/login');
     return;

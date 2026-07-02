@@ -1,10 +1,11 @@
 <template>
   <NuxtLayout>
-    <div class="p-6 space-y-6">
-      <div class="flex items-center justify-between">
+    <div class="page-shell">
+      <div class="page-header">
         <div>
-          <h1 class="text-2xl font-bold text-text">Projects</h1>
-          <p class="text-sm text-text-muted mt-1">Manage your projects and DSN keys</p>
+          <div class="eyebrow">Project Registry</div>
+          <h1 class="mt-1 text-3xl font-bold tracking-tight text-text">Projects</h1>
+          <p class="mt-2 text-sm text-text-muted">Manage projects, platforms, and DSN keys</p>
         </div>
         <button v-if="auth.isAdmin" @click="showCreate = true" class="btn-primary">
           <Icon name="ph:plus" /> New Project
@@ -13,7 +14,7 @@
 
       <!-- Create Modal -->
       <div v-if="showCreate" class="fixed inset-0 bg-black/50 flex items-center justify-center z-50" @click.self="showCreate = false">
-        <div class="card-3d w-full max-w-md">
+        <div class="card w-full max-w-md">
           <h2 class="text-lg font-semibold text-text mb-4">Create Project</h2>
           <form @submit.prevent="createProject" class="space-y-4">
             <div>
@@ -39,11 +40,11 @@
       </div>
 
       <!-- Projects Grid -->
-      <div v-if="projects.length === 0" class="card-3d text-center py-12">
+      <div v-if="projects.length === 0" class="card text-center py-12">
         <p class="text-text-dim text-sm">No projects yet. Create your first project to start tracking errors.</p>
       </div>
       <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div v-for="p in projects" :key="p.id" class="card-3d group cursor-pointer hover:border-primary/30 transition-all"
+        <div v-for="p in projects" :key="p.id" class="card group cursor-pointer hover:border-primary/40 transition-all"
              @click="navigateTo(`/projects/${p.id}`)">
           <div class="flex items-start justify-between mb-3">
             <div>
@@ -52,7 +53,7 @@
             </div>
             <span class="badge text-[10px]" :class="platformBadge(p.platform)">{{ p.platform }}</span>
           </div>
-          <div class="bg-bg-dark rounded-lg p-3 font-mono text-[10px] text-text-dim break-all">
+          <div class="rounded-md border border-surface-hover bg-bg-dark p-3 font-mono text-[10px] text-text-dim break-all">
             DSN: https://{{ p.dsnPublic }}@host/api/ingest/{{ p.dsnPublic }}
           </div>
           <div class="flex items-center justify-between mt-3 pt-3 border-t border-surface-hover">

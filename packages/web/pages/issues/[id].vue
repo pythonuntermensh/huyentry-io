@@ -1,16 +1,17 @@
 <template>
   <NuxtLayout>
-    <div class="p-6 space-y-6">
+    <div class="page-shell">
       <!-- Back -->
       <NuxtLink to="/issues" class="text-sm text-text-muted hover:text-text transition-colors inline-flex items-center gap-1">
         <Icon name="ph:arrow-left" /> Back to Issues
       </NuxtLink>
 
       <!-- Header -->
-      <div>
-        <div class="flex items-start justify-between gap-4">
+      <div class="page-header">
+        <div class="flex w-full items-start justify-between gap-4">
           <div class="flex-1 min-w-0">
-            <h1 class="text-xl font-bold text-text break-words">{{ issue?.title }}</h1>
+            <div class="eyebrow">Issue Detail</div>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight text-text break-words">{{ issue?.title }}</h1>
             <div class="flex items-center gap-3 mt-2 text-xs text-text-muted">
               <span>{{ issue?.culprit }}</span>
               <span>•</span>
@@ -28,21 +29,21 @@
 
       <!-- Stats Row -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div class="card py-3 px-4">
+        <div class="stat-card py-3 px-4">
           <div class="text-[10px] text-text-dim uppercase tracking-wider">Status</div>
           <div class="mt-1">
             <span class="badge text-xs" :class="statusBadge(issue?.status)">{{ issue?.status }}</span>
           </div>
         </div>
-        <div class="card py-3 px-4">
+        <div class="stat-card py-3 px-4">
           <div class="text-[10px] text-text-dim uppercase tracking-wider">Events</div>
           <div class="mt-1 text-lg font-bold text-text">{{ issue?.eventCount }}</div>
         </div>
-        <div class="card py-3 px-4">
+        <div class="stat-card py-3 px-4">
           <div class="text-[10px] text-text-dim uppercase tracking-wider">Users Affected</div>
           <div class="mt-1 text-lg font-bold text-text">{{ issue?.userCount }}</div>
         </div>
-        <div class="card py-3 px-4">
+        <div class="stat-card py-3 px-4">
           <div class="text-[10px] text-text-dim uppercase tracking-wider">Last Seen</div>
           <div class="mt-1 text-sm font-medium text-text">{{ formatDate(issue?.lastSeen) }}</div>
         </div>
@@ -66,9 +67,9 @@
       <!-- Tab: Details -->
       <div v-if="activeTab === 'details'" class="space-y-6">
         <!-- Stack Trace -->
-        <div class="card-3d">
+        <div class="card">
           <h3 class="text-sm font-semibold text-text mb-3">Stack Trace</h3>
-          <div v-if="selectedEvent" class="bg-bg-dark rounded-lg p-4 overflow-x-auto">
+          <div v-if="selectedEvent" class="bg-bg-dark rounded-md border border-surface-hover p-4 overflow-x-auto">
             <div v-for="(frame, i) in frames" :key="i" class="flex gap-3 py-1.5 text-xs group hover:bg-surface-hover/50 -mx-2 px-2 rounded">
               <span class="text-text-dim font-mono w-6 text-right flex-shrink-0">{{ i }}</span>
               <span class="text-primary-light font-mono flex-shrink-0">{{ frame.function || 'anonymous' }}</span>
@@ -80,7 +81,7 @@
         </div>
 
         <!-- Breadcrumbs -->
-        <div class="card-3d">
+        <div class="card">
           <h3 class="text-sm font-semibold text-text mb-3">Breadcrumbs</h3>
           <div v-if="breadcrumbs.length > 0" class="space-y-1">
             <div v-for="(bc, i) in breadcrumbs" :key="i" class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-surface-hover/50 text-xs">
@@ -118,7 +119,7 @@
         </div>
 
         <!-- Events List -->
-        <div class="card-3d">
+        <div class="card">
           <h3 class="text-sm font-semibold text-text mb-3">Recent Events ({{ events.length }})</h3>
           <div v-if="events.length > 0" class="space-y-1">
             <div
@@ -139,7 +140,7 @@
       </div>
 
       <!-- Tab: AI Analysis (placeholder) -->
-      <div v-if="activeTab === 'ai'" class="card-3d">
+      <div v-if="activeTab === 'ai'" class="card">
         <div class="text-center py-12 space-y-4">
           <div class="w-16 h-16 bg-primary/20 rounded-2xl flex items-center justify-center mx-auto">
             <Icon name="ph:robot" class="text-3xl text-primary" />
@@ -154,7 +155,7 @@
             <span class="badge badge-info">Coming Soon</span>
           </div>
           <!-- Placeholder chat UI -->
-          <div class="max-w-lg mx-auto mt-6 bg-bg-dark rounded-xl p-4 border border-surface-hover text-left space-y-3">
+          <div class="max-w-lg mx-auto mt-6 bg-bg-dark rounded-lg p-4 border border-surface-hover text-left space-y-3">
             <div class="flex items-start gap-3">
               <div class="w-6 h-6 bg-primary rounded-lg flex items-center justify-center flex-shrink-0">
                 <Icon name="ph:robot" class="text-white text-xs" />

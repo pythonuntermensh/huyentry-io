@@ -1,27 +1,28 @@
 <template>
   <NuxtLayout>
-    <div class="p-6 space-y-6">
+    <div class="page-shell">
       <!-- Header + Filters -->
-      <div class="flex items-center justify-between flex-wrap gap-4">
+      <div class="page-header">
         <div>
-          <h1 class="text-2xl font-bold text-text">Issues</h1>
-          <p class="text-sm text-text-muted mt-1">
+          <div class="eyebrow">Triage Queue</div>
+          <h1 class="mt-1 text-3xl font-bold tracking-tight text-text">Issues</h1>
+          <p class="mt-2 text-sm text-text-muted">
             {{ total }} issues found
             <span v-if="searchQuery.trim()" class="text-primary">
               for "{{ searchQuery.trim() }}"
             </span>
           </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="toolbar">
           <input
             v-model="searchQuery"
             type="text"
             placeholder="Search issues..."
-            class="input w-48 text-xs"
+            class="input w-56 text-xs"
             @keyup.enter="fetchIssues"
           />
-          <button v-if="searchQuery" @click="searchQuery = ''; fetchIssues()" class="btn-ghost text-xs px-2">
-            ✕
+          <button v-if="searchQuery" @click="searchQuery = ''; fetchIssues()" class="btn-icon" title="Clear search">
+            <Icon name="ph:x" />
           </button>
           <select v-model="statusFilter" class="input w-auto text-xs" @change="fetchIssues">
             <option value="">All Statuses</option>
@@ -34,28 +35,38 @@
             <option value="">All Projects</option>
             <option v-for="p in projects" :key="p.id" :value="p.id">{{ p.name }}</option>
           </select>
-          <button @click="showBulk = !showBulk" class="btn-ghost text-xs">
+          <button @click="showBulk = !showBulk" class="btn-icon" title="Bulk select">
             <Icon name="ph:selection" />
           </button>
         </div>
       </div>
 
       <!-- Bulk Actions Bar -->
-      <div v-if="showBulk && selected.length > 0" class="card bg-primary/10 border-primary/20 flex items-center gap-3">
-        <span class="text-sm text-text">{{ selected.length }} selected</span>
-        <button @click="bulkUpdate('resolved')" class="btn-sm btn-secondary">Resolve</button>
-        <button @click="bulkUpdate('ignored')" class="btn-sm btn-secondary">Ignore</button>
-        <button @click="selected = []" class="btn-sm btn-ghost">Clear</button>
+      <div v-if="showBulk && selected.length > 0" class="card flex items-center gap-3 border-primary/30 bg-primary/10">
+        <span class="text-sm font-semibold text-text">{{ selected.length }} selected</span>
+        <button @click="bulkUpdate('resolved')" class="btn-sm btn-secondary">
+          <Icon name="ph:check-circle" />
+          Resolve
+        </button>
+        <button @click="bulkUpdate('ignored')" class="btn-sm btn-secondary">
+          <Icon name="ph:archive" />
+          Ignore
+        </button>
+        <button @click="selected = []" class="btn-sm btn-ghost">
+          <Icon name="ph:x" />
+          Clear
+        </button>
       </div>
 
       <!-- Issues Table -->
-      <div class="card-3d overflow-hidden">
+      <div class="card overflow-hidden p-0">
         <div v-if="issues.length === 0" class="py-12 text-center text-text-dim text-sm">
           No issues found
         </div>
-        <table v-else class="w-full">
+        <div v-else class="overflow-x-auto">
+        <table class="data-table">
           <thead>
-            <tr class="border-b border-surface-hover text-left">
+            <tr>
               <th v-if="showBulk" class="p-3 w-8">
                 <input type="checkbox" @change="toggleAll" :checked="allSelected" class="rounded bg-surface" />
               </th>
@@ -72,7 +83,7 @@
               v-for="issue in issues"
               :key="issue.id"
               @click="navigateTo(`/issues/${issue.id}`)"
-              class="border-b border-surface-hover/50 hover:bg-surface-hover/50 transition-colors cursor-pointer"
+              class="cursor-pointer"
             >
               <td v-if="showBulk" class="p-3" @click.stop>
                 <input type="checkbox" v-model="selected" :value="issue.id" class="rounded bg-surface" />
@@ -99,6 +110,7 @@
             </tr>
           </tbody>
         </table>
+        </div>
       </div>
 
       <!-- Pagination -->

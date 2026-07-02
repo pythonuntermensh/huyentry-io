@@ -10,27 +10,31 @@ export default {
     extend: {
       colors: {
         bg: {
-          DEFAULT: '#1A112A',
-          dark: '#120920',
-          light: '#2D1F42',
+          DEFAULT: '#101113',
+          dark: '#090A0C',
+          light: '#15181D',
         },
         surface: {
-          DEFAULT: '#2D1F42',
-          hover: '#3A2955',
-          active: '#4A3568',
+          DEFAULT: '#191B1F',
+          hover: '#24272D',
+          active: '#303640',
         },
         primary: {
-          DEFAULT: '#6C5FC7',
-          hover: '#7D6FD8',
-          light: '#8B7DE0',
+          DEFAULT: '#4F8CFF',
+          hover: '#6EA1FF',
+          light: '#9BC0FF',
         },
-        success: '#44B78B',
-        warning: '#E8B347',
-        error: '#E35B5B',
+        accent: {
+          DEFAULT: '#2DD4BF',
+          muted: '#155E63',
+        },
+        success: '#2FBF71',
+        warning: '#F5A524',
+        error: '#FF5C7A',
         text: {
-          DEFAULT: '#E5DDEF',
-          muted: '#8B7EA8',
-          dim: '#5A4E72',
+          DEFAULT: '#F4F7FB',
+          muted: '#A6B0C2',
+          dim: '#677386',
         },
       },
       fontFamily: {

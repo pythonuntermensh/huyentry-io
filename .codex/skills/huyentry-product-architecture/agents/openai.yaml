@@ -1,0 +1,4 @@
+interface:
+  display_name: "Huyentry Architecture"
+  short_description: "Product and architecture guide for Huyentry"
+  default_prompt: "Use $huyentry-product-architecture to plan a Huyentry product or backend change."

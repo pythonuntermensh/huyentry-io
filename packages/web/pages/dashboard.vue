@@ -1,21 +1,20 @@
 <template>
   <NuxtLayout>
-    <div class="p-6 space-y-6">
+    <div class="page-shell">
       <!-- Header with Time Range Selector -->
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div class="page-header">
         <div>
-          <h1 class="text-2xl font-bold text-text">Dashboard</h1>
-          <p class="text-sm text-text-muted mt-1">{{ selectedProject?.name || 'All Projects' }}</p>
+          <div class="eyebrow">Operations Overview</div>
+          <h1 class="mt-1 text-3xl font-bold tracking-tight text-text">Dashboard</h1>
+          <p class="mt-2 text-sm text-text-muted">{{ selectedProject?.name || 'All Projects' }}</p>
         </div>
-        <div class="flex items-center gap-3">
-          <div class="flex items-center gap-1 bg-surface rounded-lg p-1">
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="segmented">
             <button
               v-for="range in timeRanges"
               :key="range.value"
-              class="px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200"
-              :class="timeRange === range.value
-                ? 'bg-primary text-white shadow shadow-primary/20'
-                : 'text-text-muted hover:text-text hover:bg-surface-hover'"
+              class="segment"
+              :class="{ 'segment-active': timeRange === range.value }"
               @click="timeRange = range.value"
             >
               {{ range.label }}
@@ -67,76 +66,88 @@
 
       <!-- Stats Grid -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="card-3d">
+        <div class="stat-card">
           <div class="flex items-center justify-between mb-3">
             <span class="text-xs font-medium text-text-muted uppercase tracking-wider">Unresolved</span>
-            <div class="w-8 h-8 bg-error/20 rounded-lg flex items-center justify-center">
+            <div class="w-8 h-8 bg-error/15 rounded-lg flex items-center justify-center">
               <Icon name="ph:bug" class="text-error" />
             </div>
           </div>
           <div class="text-3xl font-bold text-text">{{ stats.unresolved }}</div>
-          <div class="text-xs text-text-dim mt-1">issues need attention</div>
+          <div class="mt-2 flex items-center gap-2 text-xs text-text-dim">
+            <span class="h-1.5 w-1.5 rounded-full bg-error" />
+            issues need attention
+          </div>
         </div>
 
-        <div class="card-3d">
+        <div class="stat-card">
           <div class="flex items-center justify-between mb-3">
             <span class="text-xs font-medium text-text-muted uppercase tracking-wider">Resolved</span>
-            <div class="w-8 h-8 bg-success/20 rounded-lg flex items-center justify-center">
+            <div class="w-8 h-8 bg-success/15 rounded-lg flex items-center justify-center">
               <Icon name="ph:check-circle" class="text-success" />
             </div>
           </div>
           <div class="text-3xl font-bold text-text">{{ stats.resolved }}</div>
-          <div class="text-xs text-text-dim mt-1">issues fixed</div>
+          <div class="mt-2 flex items-center gap-2 text-xs text-text-dim">
+            <span class="h-1.5 w-1.5 rounded-full bg-success" />
+            issues fixed
+          </div>
         </div>
 
-        <div class="card-3d">
+        <div class="stat-card">
           <div class="flex items-center justify-between mb-3">
             <span class="text-xs font-medium text-text-muted uppercase tracking-wider">Escalating</span>
-            <div class="w-8 h-8 bg-warning/20 rounded-lg flex items-center justify-center">
+            <div class="w-8 h-8 bg-warning/15 rounded-lg flex items-center justify-center">
               <Icon name="ph:trend-up" class="text-warning" />
             </div>
           </div>
           <div class="text-3xl font-bold text-text">{{ stats.escalating }}</div>
-          <div class="text-xs text-text-dim mt-1">growing in frequency</div>
+          <div class="mt-2 flex items-center gap-2 text-xs text-text-dim">
+            <span class="h-1.5 w-1.5 rounded-full bg-warning" />
+            growing in frequency
+          </div>
         </div>
 
-        <div class="card-3d">
+        <div class="stat-card">
           <div class="flex items-center justify-between mb-3">
             <span class="text-xs font-medium text-text-muted uppercase tracking-wider">Events ({{ timeRange }})</span>
-            <div class="w-8 h-8 bg-primary/20 rounded-lg flex items-center justify-center">
+            <div class="w-8 h-8 bg-primary/15 rounded-lg flex items-center justify-center">
               <Icon name="ph:chart-bar" class="text-primary" />
             </div>
           </div>
           <div class="text-3xl font-bold text-text">{{ formatNumber(stats.totalEvents) }}</div>
-          <div class="text-xs text-text-dim mt-1">total error events</div>
+          <div class="mt-2 flex items-center gap-2 text-xs text-text-dim">
+            <span class="h-1.5 w-1.5 rounded-full bg-primary" />
+            total error events
+          </div>
         </div>
       </div>
 
       <!-- Charts Row 1: Error Volume + Issues by Status -->
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <!-- Error Volume Over Time -->
-        <div class="card-3d lg:col-span-2">
-          <h2 class="text-sm font-semibold text-text mb-4 flex items-center gap-2">
+        <div class="card lg:col-span-2">
+          <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-text">
             <Icon name="ph:chart-line" class="text-primary" />
             Error Volume Over Time
           </h2>
           <div class="relative" style="height: 320px">
             <div ref="volumeChartRef" class="w-full h-full"></div>
-            <div v-if="!volumeChartReady" class="absolute inset-0 flex items-center justify-center bg-bg/50 rounded-xl">
+            <div v-if="!volumeChartReady" class="absolute inset-0 flex items-center justify-center bg-bg/50 rounded-lg">
               <Icon name="ph:spinner" class="animate-spin text-text-dim text-2xl" />
             </div>
           </div>
         </div>
 
         <!-- Issues by Status (Donut) -->
-        <div class="card-3d">
-          <h2 class="text-sm font-semibold text-text mb-4 flex items-center gap-2">
+        <div class="card">
+          <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-text">
             <Icon name="ph:chart-pie" class="text-primary" />
             Issues by Status
           </h2>
           <div class="relative" style="height: 280px">
             <div ref="statusChartRef" class="w-full h-full"></div>
-            <div v-if="!statusChartReady" class="absolute inset-0 flex items-center justify-center bg-bg/50 rounded-xl">
+            <div v-if="!statusChartReady" class="absolute inset-0 flex items-center justify-center bg-bg/50 rounded-lg">
               <Icon name="ph:spinner" class="animate-spin text-text-dim text-2xl" />
             </div>
           </div>
@@ -154,28 +165,28 @@
       <!-- Charts Row 2: Top Issues + Errors by Environment -->
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <!-- Top Issues Bar Chart -->
-        <div class="card-3d">
-          <h2 class="text-sm font-semibold text-text mb-4 flex items-center gap-2">
+        <div class="card">
+          <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-text">
             <Icon name="ph:bug" class="text-error" />
             Top Issues by Event Count
           </h2>
           <div class="relative" style="height: 300px">
             <div ref="topIssuesChartRef" class="w-full h-full"></div>
-            <div v-if="!topIssuesChartReady" class="absolute inset-0 flex items-center justify-center bg-bg/50 rounded-xl">
+            <div v-if="!topIssuesChartReady" class="absolute inset-0 flex items-center justify-center bg-bg/50 rounded-lg">
               <Icon name="ph:spinner" class="animate-spin text-text-dim text-2xl" />
             </div>
           </div>
         </div>
 
         <!-- Errors by Environment -->
-        <div class="card-3d">
-          <h2 class="text-sm font-semibold text-text mb-4 flex items-center gap-2">
+        <div class="card">
+          <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold text-text">
             <Icon name="ph:globe" class="text-primary-light" />
             Errors by Environment
           </h2>
           <div class="relative" style="height: 300px">
             <div ref="envChartRef" class="w-full h-full"></div>
-            <div v-if="!envChartReady" class="absolute inset-0 flex items-center justify-center bg-bg/50 rounded-xl">
+            <div v-if="!envChartReady" class="absolute inset-0 flex items-center justify-center bg-bg/50 rounded-lg">
               <Icon name="ph:spinner" class="animate-spin text-text-dim text-2xl" />
             </div>
           </div>
@@ -183,16 +194,22 @@
       </div>
 
       <!-- Top Issues Table (compact list) -->
-      <div class="card-3d">
-        <h2 class="text-sm font-semibold text-text mb-4">Recent Issues</h2>
+      <div class="card overflow-hidden p-0">
+        <div class="flex items-center justify-between border-b border-surface-hover px-5 py-4">
+          <h2 class="text-sm font-semibold text-text">Recent Issues</h2>
+          <NuxtLink to="/issues" class="btn-ghost btn-sm">
+            <Icon name="ph:arrow-right" />
+            View all
+          </NuxtLink>
+        </div>
         <div v-if="issues.length === 0" class="text-center py-8 text-text-dim text-sm">
           No issues found. Start tracking errors by installing the SDK.
         </div>
-        <div v-else class="space-y-1">
+        <div v-else class="divide-y divide-surface-hover/70">
           <div
             v-for="issue in issues.slice(0, 10)"
             :key="issue.id"
-            class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-surface-hover transition-colors cursor-pointer"
+            class="flex cursor-pointer items-center gap-3 px-5 py-3 transition-colors hover:bg-surface-hover/50"
             @click="navigateTo(`/issues/${issue.id}`)"
           >
             <span class="text-[10px] font-mono text-text-dim w-20 truncate">{{ issue.fingerprint.slice(0, 8) }}</span>
@@ -284,9 +301,9 @@ let topIssuesChart: echarts.ECharts | null = null;
 let envChart: echarts.ECharts | null = null;
 
 // ── Chart Theme (Dark) ──
-const chartTextColor = '#8B7EA8';
-const chartAxisColor = '#3A2955';
-const chartGridColor = '#2D1F42';
+const chartTextColor = '#A6B0C2';
+const chartAxisColor = '#303640';
+const chartGridColor = '#191B1F';
 
 const statusBadge = (s: string) => ({
   unresolved: 'badge-error', resolved: 'badge-success',
@@ -306,10 +323,10 @@ const timeAgo = (d: string) => {
 
 // ── Status Legend (for donut chart) ──
 const statusLegend = computed(() => [
-  { name: 'Unresolved', color: '#E35B5B', value: stats.value.unresolved },
-  { name: 'Resolved', color: '#44B78B', value: stats.value.resolved },
-  { name: 'Ignored', color: '#6C5FC7', value: stats.value.ignored },
-  { name: 'Escalating', color: '#E8B347', value: stats.value.escalating },
+  { name: 'Unresolved', color: '#FF5C7A', value: stats.value.unresolved },
+  { name: 'Resolved', color: '#2FBF71', value: stats.value.resolved },
+  { name: 'Ignored', color: '#4F8CFF', value: stats.value.ignored },
+  { name: 'Escalating', color: '#F5A524', value: stats.value.escalating },
 ]);
 
 // ── Fetch Data ──
@@ -387,7 +404,7 @@ function renderVolumeChart() {
       trigger: 'axis',
       backgroundColor: 'rgba(45, 31, 66, 0.95)',
       borderColor: chartAxisColor,
-      textStyle: { color: '#E5DDEF', fontSize: 12 },
+      textStyle: { color: '#F4F7FB', fontSize: 12 },
       formatter: (params: any) => {
         const p = Array.isArray(params) ? params[0] : params;
         const label = is24h
@@ -422,20 +439,20 @@ function renderVolumeChart() {
       symbol: 'circle',
       symbolSize: 4,
       lineStyle: {
-        color: '#6C5FC7',
+        color: '#4F8CFF',
         width: 2,
-        shadowColor: 'rgba(108, 95, 199, 0.4)',
+        shadowColor: 'rgba(79, 140, 255, 0.35)',
         shadowBlur: 10,
       },
       itemStyle: {
-        color: '#6C5FC7',
-        borderColor: '#8B7DE0',
+        color: '#4F8CFF',
+        borderColor: '#9BC0FF',
         borderWidth: 2,
       },
       areaStyle: {
         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: 'rgba(108, 95, 199, 0.25)' },
-          { offset: 1, color: 'rgba(108, 95, 199, 0.02)' },
+          { offset: 0, color: 'rgba(79, 140, 255, 0.25)' },
+          { offset: 1, color: 'rgba(79, 140, 255, 0.02)' },
         ]),
       },
     }],
@@ -452,10 +469,10 @@ function renderStatusChart() {
   }
 
   const data = [
-    { value: stats.value.unresolved, name: 'Unresolved', itemStyle: { color: '#E35B5B' } },
-    { value: stats.value.resolved, name: 'Resolved', itemStyle: { color: '#44B78B' } },
-    { value: stats.value.ignored, name: 'Ignored', itemStyle: { color: '#6C5FC7' } },
-    { value: stats.value.escalating, name: 'Escalating', itemStyle: { color: '#E8B347' } },
+    { value: stats.value.unresolved, name: 'Unresolved', itemStyle: { color: '#FF5C7A' } },
+    { value: stats.value.resolved, name: 'Resolved', itemStyle: { color: '#2FBF71' } },
+    { value: stats.value.ignored, name: 'Ignored', itemStyle: { color: '#4F8CFF' } },
+    { value: stats.value.escalating, name: 'Escalating', itemStyle: { color: '#F5A524' } },
   ];
 
   statusChart.setOption({
@@ -464,7 +481,7 @@ function renderStatusChart() {
       trigger: 'item',
       backgroundColor: 'rgba(45, 31, 66, 0.95)',
       borderColor: chartAxisColor,
-      textStyle: { color: '#E5DDEF', fontSize: 12 },
+      textStyle: { color: '#F4F7FB', fontSize: 12 },
       formatter: '{b}: {c} ({d}%)',
     },
     series: [{
@@ -473,13 +490,13 @@ function renderStatusChart() {
       center: ['50%', '48%'],
       avoidLabelOverlap: false,
       itemStyle: {
-        borderColor: '#1A112A',
+        borderColor: '#101113',
         borderWidth: 3,
         borderRadius: 6,
       },
       label: { show: false },
       emphasis: {
-        label: { show: true, color: '#E5DDEF', fontSize: 14, fontWeight: 'bold' },
+        label: { show: true, color: '#F4F7FB', fontSize: 14, fontWeight: 'bold' },
         scaleSize: 8,
       },
       data,
@@ -519,7 +536,7 @@ function renderTopIssuesChart() {
       axisPointer: { type: 'shadow' },
       backgroundColor: 'rgba(45, 31, 66, 0.95)',
       borderColor: chartAxisColor,
-      textStyle: { color: '#E5DDEF', fontSize: 12 },
+      textStyle: { color: '#F4F7FB', fontSize: 12 },
     },
     grid: { left: 10, right: 20, top: 10, bottom: 20, containLabel: true },
     xAxis: {
@@ -548,8 +565,8 @@ function renderTopIssuesChart() {
         value: d.value,
         itemStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-            { offset: 0, color: 'rgba(108, 95, 199, 0.6)' },
-            { offset: 1, color: '#8B7DE0' },
+            { offset: 0, color: 'rgba(79, 140, 255, 0.35)' },
+            { offset: 1, color: '#2DD4BF' },
           ]),
           borderRadius: [0, 6, 6, 0],
         },
@@ -558,8 +575,8 @@ function renderTopIssuesChart() {
       emphasis: {
         itemStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-            { offset: 0, color: '#7D6FD8' },
-            { offset: 1, color: '#9B8EF0' },
+            { offset: 0, color: '#6EA1FF' },
+            { offset: 1, color: '#2DD4BF' },
           ]),
         },
       },
@@ -583,10 +600,10 @@ function renderEnvChart() {
   }
 
   const envColors: Record<string, string> = {
-    production: '#E35B5B',
-    staging: '#E8B347',
-    development: '#44B78B',
-    testing: '#6C5FC7',
+    production: '#FF5C7A',
+    staging: '#F5A524',
+    development: '#2FBF71',
+    testing: '#4F8CFF',
   };
 
   envChart.setOption({
@@ -597,7 +614,7 @@ function renderEnvChart() {
       axisPointer: { type: 'shadow' },
       backgroundColor: 'rgba(45, 31, 66, 0.95)',
       borderColor: chartAxisColor,
-      textStyle: { color: '#E5DDEF', fontSize: 12 },
+      textStyle: { color: '#F4F7FB', fontSize: 12 },
     },
     grid: { left: 10, right: 20, top: 10, bottom: 20, containLabel: true },
     xAxis: {
@@ -619,7 +636,7 @@ function renderEnvChart() {
       data: data.map(d => ({
         value: d.count,
         itemStyle: {
-          color: envColors[d.env.toLowerCase()] || '#6C5FC7',
+          color: envColors[d.env.toLowerCase()] || '#2DD4BF',
           borderRadius: [6, 6, 0, 0],
         },
       })),

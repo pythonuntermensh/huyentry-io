@@ -1,0 +1,4 @@
+interface:
+  display_name: "Huyentry Frontend UI"
+  short_description: "Nuxt UI patterns for Huyentry screens"
+  default_prompt: "Use $huyentry-frontend-ui to improve a Huyentry Nuxt dashboard or issue screen."

@@ -1,14 +1,15 @@
 <template>
   <NuxtLayout>
-    <div class="p-6 space-y-6" v-if="project">
+    <div class="page-shell" v-if="project">
       <NuxtLink to="/projects" class="text-sm text-text-muted hover:text-text inline-flex items-center gap-1">
         <Icon name="ph:arrow-left" /> Back to Projects
       </NuxtLink>
 
-      <div class="flex items-start justify-between">
+      <div class="page-header">
         <div>
-          <h1 class="text-2xl font-bold text-text">{{ project.name }}</h1>
-          <p class="text-sm text-text-muted mt-1">{{ project.slug }}</p>
+          <div class="eyebrow">Project</div>
+          <h1 class="mt-1 text-3xl font-bold tracking-tight text-text">{{ project.name }}</h1>
+          <p class="mt-2 text-sm text-text-muted">{{ project.slug }}</p>
         </div>
         <div class="flex gap-2">
           <NuxtLink v-if="auth.isAdmin" :to="`/projects/${project.id}/settings`" class="btn-secondary btn-sm">
@@ -21,10 +22,10 @@
       </div>
 
       <!-- DSN Card -->
-      <div class="card-3d">
+      <div class="card">
         <h3 class="text-sm font-semibold text-text mb-3">DSN (Data Source Name)</h3>
         <p class="text-xs text-text-muted mb-3">Use this in your SDK initialization to connect your app:</p>
-        <div class="bg-bg-dark rounded-lg p-3 font-mono text-xs text-text break-all">
+        <div class="rounded-md border border-surface-hover bg-bg-dark p-3 font-mono text-xs text-text break-all">
           http://{{ project.dsnPublic }}@YOUR_HOST:3000/api/ingest/{{ project.dsnPublic }}
         </div>
       </div>
@@ -46,7 +47,7 @@
       </div>
 
       <!-- Platform info -->
-      <div class="card-3d">
+      <div class="card">
         <h3 class="text-sm font-semibold text-text mb-3">Platform</h3>
         <div class="space-y-2 text-sm">
           <div class="flex justify-between"><span class="text-text-dim">Platform</span><span class="text-text">{{ project.platform || 'javascript' }}</span></div>

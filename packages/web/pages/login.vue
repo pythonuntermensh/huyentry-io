@@ -1,19 +1,23 @@
 <template>
-  <div class="min-h-screen flex items-center justify-center bg-bg-dark p-4">
+  <div class="flex min-h-screen items-center justify-center bg-bg-dark p-4">
     <div class="w-full max-w-md">
       <!-- Logo -->
       <div class="text-center mb-8">
         <div class="inline-flex items-center gap-3 mb-3">
-          <div class="w-12 h-12 bg-primary rounded-xl flex items-center justify-center shadow-xl shadow-primary/30 transform -rotate-3">
+          <div class="flex h-12 w-12 items-center justify-center rounded-lg bg-primary shadow-xl shadow-primary/25">
             <span class="text-white text-xl font-bold">H</span>
           </div>
         </div>
-        <h1 class="text-2xl font-bold text-text">huyentry.io</h1>
-        <p class="text-text-muted text-sm mt-1">Error Monitoring Platform</p>
+        <h1 class="text-2xl font-bold tracking-tight text-text">huyentry.io</h1>
+        <p class="mt-1 text-sm text-text-muted">Self-hosted error monitoring</p>
       </div>
 
       <!-- Card -->
-      <div class="card-3d" v-if="!require2FA">
+      <div class="card" v-if="!require2FA">
+        <div class="mb-5 border-b border-surface-hover pb-4">
+          <div class="eyebrow">Secure Console</div>
+          <h2 class="mt-1 text-lg font-semibold text-text">Sign in</h2>
+        </div>
         <form @submit.prevent="handleLogin" class="space-y-4">
           <div>
             <label class="block text-xs font-medium text-text-muted mb-1.5">Email</label>
@@ -47,7 +51,7 @@
       </div>
 
       <!-- 2FA Card -->
-      <div class="card-3d" v-else>
+      <div class="card" v-else>
         <div class="text-center mb-4">
           <Icon name="ph:shield-check" class="text-3xl text-primary mx-auto mb-2" />
           <h2 class="text-lg font-semibold text-text">Two-Factor Authentication</h2>

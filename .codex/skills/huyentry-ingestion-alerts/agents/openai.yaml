@@ -1,0 +1,4 @@
+interface:
+  display_name: "Huyentry Ingestion Alerts"
+  short_description: "Ingestion, SDK, and alerting workflow guide"
+  default_prompt: "Use $huyentry-ingestion-alerts to modify Huyentry ingestion, SDK, or alerting behavior."
