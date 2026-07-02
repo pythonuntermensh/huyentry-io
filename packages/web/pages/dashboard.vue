@@ -386,6 +386,7 @@ function renderVolumeChart() {
     : analytics.value.events_by_day.map(d => ({
         value: [d.date, d.count],
       }));
+  const hasSeriesData = seriesData.length > 0;
 
   const dateFormatter = is24h
     ? (value: string) => {
@@ -414,6 +415,19 @@ function renderVolumeChart() {
       },
     },
     grid: { left: 50, right: 20, top: 20, bottom: 40 },
+    graphic: hasSeriesData
+      ? []
+      : [{
+          type: 'text',
+          left: 'center',
+          top: 'middle',
+          style: {
+            text: 'No events in selected range',
+            fill: chartTextColor,
+            fontSize: 13,
+            fontWeight: 500,
+          },
+        }],
     xAxis: {
       type: 'time',
       axisLine: { lineStyle: { color: chartAxisColor } },
@@ -458,7 +472,7 @@ function renderVolumeChart() {
     }],
   }, true);
 
-  volumeChartReady.value = seriesData.length > 0 || analytics.value.events_by_day.length > 0;
+  volumeChartReady.value = true;
 }
 
 // ── Render Status Donut Chart ──
