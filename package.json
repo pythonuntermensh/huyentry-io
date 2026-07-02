@@ -1,0 +1,13 @@
+{
+  "name": "huyentry",
+  "private": true,
+  "workspaces": [
+    "packages/api",
+    "packages/worker",
+    "packages/alerter",
+    "packages/web",
+    "packages/sdks/js",
+    "packages/sdks/vue",
+    "packages/sdks/node"
+  ]
+}

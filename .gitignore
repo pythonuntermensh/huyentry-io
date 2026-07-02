@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.output/
+.data/
+.DS_Store
+*.log
+.env
+.env.local
+docker-compose.override.yml
+/data/

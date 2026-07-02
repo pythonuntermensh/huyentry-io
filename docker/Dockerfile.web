@@ -1,0 +1,15 @@
+FROM oven/bun:1-alpine AS base
+WORKDIR /app
+
+FROM base AS deps
+COPY package.json bun.lockb* ./
+COPY packages/web/package.json packages/web/
+RUN bun install --frozen-lockfile
+
+FROM base
+COPY --from=deps /app/node_modules /app/node_modules
+COPY packages/web /app/packages/web
+
+EXPOSE 8080
+
+CMD ["bun", "run", "--hot", "packages/web/nuxt.config.ts"]

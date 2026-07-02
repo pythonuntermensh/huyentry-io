@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * { box-sizing: border-box; }
+  html { @apply bg-bg text-text antialiased; }
+  body { @apply min-h-screen; }
+  ::selection { @apply bg-primary/30 text-text; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { @apply bg-bg-dark; }
+  ::-webkit-scrollbar-thumb { @apply bg-surface-hover rounded-full; }
+  ::-webkit-scrollbar-thumb:hover { @apply bg-text-muted; }
+}
+
+@layer components {
+  .card {
+    @apply bg-surface border border-surface-hover rounded-xl p-5;
+  }
+
+  .btn {
+    @apply inline-flex items-center gap-2 px-4 py-2 rounded-lg font-medium text-sm
+           transition-all duration-200 cursor-pointer select-none
+           focus:outline-none focus:ring-2 focus:ring-primary/50;
+  }
+  .btn-primary { @apply btn bg-primary hover:bg-primary-hover text-white; }
+  .btn-secondary { @apply btn bg-surface-hover hover:bg-surface-active text-text; }
+  .btn-danger { @apply btn bg-error/20 hover:bg-error/30 text-error; }
+  .btn-ghost { @apply btn hover:bg-surface-hover text-text-muted hover:text-text; }
+  .btn-sm { @apply px-3 py-1.5 text-xs; }
+  .btn-lg { @apply px-6 py-3 text-base; }
+
+  .input {
+    @apply w-full bg-bg-dark border border-surface-hover rounded-lg px-4 py-2.5 text-sm text-text
+           placeholder:text-text-dim
+           focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50
+           transition-all duration-200;
+  }
+
+  .badge {
+    @apply inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium;
+  }
+  .badge-error { @apply badge bg-error/20 text-error; }
+  .badge-warning { @apply badge bg-warning/20 text-warning; }
+  .badge-success { @apply badge bg-success/20 text-success; }
+  .badge-info { @apply badge bg-primary/20 text-primary-light; }
+  .badge-critical { @apply badge bg-error/30 text-error animate-pulse; }
+
+  .sidebar-link {
+    @apply flex items-center gap-3 px-3 py-2 rounded-lg text-text-muted text-sm font-medium
+           hover:bg-surface-hover hover:text-text transition-all duration-150;
+  }
+  .sidebar-link.active {
+    @apply bg-primary/15 text-primary-light;
+  }
+
+  /* 3D Card effect */
+  .card-3d {
+    @apply card;
+    transform: perspective(800px) rotateX(1deg);
+    box-shadow: 0 4px 30px rgba(108, 95, 199, 0.08);
+  }
+}

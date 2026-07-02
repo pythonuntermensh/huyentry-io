@@ -1,0 +1,19 @@
+FROM oven/bun:1-alpine AS base
+WORKDIR /app
+
+FROM base AS deps
+COPY package.json bun.lockb* ./
+COPY packages/api/package.json packages/api/
+RUN bun install --frozen-lockfile
+
+FROM base
+COPY --from=deps /app/node_modules /app/node_modules
+COPY packages/api /app/packages/api
+COPY packages/sdks /app/packages/sdks
+
+ENV INGEST_PORT=3000
+ENV API_PORT=3001
+
+EXPOSE 3000 3001
+
+CMD ["bun", "run", "--hot", "packages/api/src/main.ts"]

@@ -1,0 +1,32 @@
+{
+  "name": "@huyentry/api",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --hot src/main.ts",
+    "build": "bun build src/main.ts --outdir dist",
+    "migrate": "bun run src/db/migrate.ts"
+  },
+  "dependencies": {
+    "@clickhouse/client": "^1.8.0",
+    "@elysiajs/cors": "^1.1.0",
+    "@elysiajs/jwt": "^1.1.0",
+    "amqplib": "^0.10.4",
+    "bcryptjs": "^2.4.3",
+    "drizzle-orm": "^0.36.0",
+    "drizzle-zod": "^0.5.1",
+    "elysia": "^1.1.0",
+    "ioredis": "^5.4.1",
+    "minio": "^8.0.1",
+    "pg": "^8.13.0",
+    "ua-parser-js": "^2.0.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.5",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/pg": "^8.11.0",
+    "drizzle-kit": "^0.28.0",
+    "typescript": "^5.6.0"
+  }
+}

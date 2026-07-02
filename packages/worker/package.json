@@ -1,0 +1,20 @@
+{
+  "name": "@huyentry/worker",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --hot src/main.ts"
+  },
+  "dependencies": {
+    "@clickhouse/client": "^1.8.0",
+    "amqplib": "^0.10.4",
+    "drizzle-orm": "^0.36.0",
+    "pg": "^8.13.0",
+    "ua-parser-js": "^2.0.0"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.5",
+    "@types/pg": "^8.11.0",
+    "typescript": "^5.6.0"
+  }
+}

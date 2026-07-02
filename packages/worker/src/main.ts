@@ -1,0 +1,99 @@
+import amqp from 'amqplib';
+import { createClient } from '@clickhouse/client';
+
+const ch = createClient({
+  url: process.env.CLICKHOUSE_URL || 'http://localhost:8123',
+  username: process.env.CLICKHOUSE_USER || 'huyentry',
+  password: process.env.CLICKHOUSE_PASSWORD || 'huyentry_dev',
+  database: 'huyentry',
+});
+
+const EXCHANGES = { EVENTS: 'events.ingested' } as const;
+const QUEUES = { EVENT_STORE: 'events.store' } as const;
+
+async function storeEvent(event: any) {
+  const timestamp = new Date(event.timestamp);
+
+  await ch.insert({
+    table: 'events',
+    values: [{
+      event_id: event.event_id,
+      project_id: event.project_id,
+      issue_id: event._issue_id || '00000000-0000-0000-0000-000000000000',
+      timestamp: timestamp.toISOString().replace('T', ' ').slice(0, 23),
+      environment: event.environment || 'production',
+      release: event.release || '',
+      exception_type: event.exception_type || 'Unknown',
+      exception_value: event.exception_value || '',
+      exception_mechanism: event.exception_mechanism || '',
+      stack_trace: event.stack_trace || '[]',
+      breadcrumbs: event.breadcrumbs || '[]',
+      tags: event.tags || {},
+      user_id: event.user_id || '',
+      user_email: event.user_email || '',
+      user_ip: event.user_ip || '',
+      contexts: event.contexts || '{}',
+      request_url: event.request_url || '',
+      request_method: event.request_method || '',
+      request_headers: event.request_headers || '{}',
+      sdk_name: event.sdk_name || '',
+      sdk_version: event.sdk_version || '',
+      extra: event.extra || '{}',
+    }],
+    format: 'JSONEachRow',
+  });
+
+  // Update hourly stats
+  const hourStart = new Date(timestamp);
+  hourStart.setMinutes(0, 0, 0);
+  await ch.insert({
+    table: 'event_hourly_stats',
+    values: [{
+      project_id: event.project_id,
+      issue_id: event._issue_id || '00000000-0000-0000-0000-000000000000',
+      hour: hourStart.toISOString().replace('T', ' ').slice(0, 19),
+      event_count: 1,
+      unique_users: event.user_id ? 1 : 0,
+    }],
+    format: 'JSONEachRow',
+  });
+
+  console.log(`[worker] Stored to ClickHouse: ${event.event_id?.slice(0, 8)}`);
+}
+
+async function main() {
+  console.log('[worker] Starting ClickHouse writer...');
+
+  const conn = await amqp.connect(process.env.RABBITMQ_URL || 'amqp://localhost:5672');
+  const channel = await conn.createChannel();
+  channel.prefetch(10);
+
+  await channel.assertQueue(QUEUES.EVENT_STORE, { durable: true });
+  await channel.bindQueue(QUEUES.EVENT_STORE, EXCHANGES.EVENTS, '');
+
+  console.log('[worker] Waiting for events...');
+
+  channel.consume(QUEUES.EVENT_STORE, async (msg) => {
+    if (!msg) return;
+    try {
+      const event = JSON.parse(msg.content.toString());
+      await storeEvent(event);
+      channel.ack(msg);
+    } catch (err) {
+      console.error('[worker] ClickHouse error:', (err as Error).message);
+      channel.nack(msg, false, false); // dead letter
+    }
+  });
+
+  process.on('SIGINT', async () => {
+    console.log('[worker] Shutting down...');
+    await channel.close();
+    await conn.close();
+    process.exit(0);
+  });
+}
+
+main().catch((err) => {
+  console.error('[worker] Fatal:', err);
+  process.exit(1);
+});

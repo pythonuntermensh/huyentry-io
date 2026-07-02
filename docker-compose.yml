@@ -1,0 +1,97 @@
+services:
+  # ── Infrastructure ──
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: huyentry
+      POSTGRES_PASSWORD: huyentry_dev
+      POSTGRES_DB: huyentry
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U huyentry"]
+      interval: 3s
+      retries: 10
+      start_period: 5s
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24-alpine
+    environment:
+      CLICKHOUSE_DB: huyentry
+      CLICKHOUSE_USER: huyentry
+      CLICKHOUSE_PASSWORD: huyentry_dev
+      CLICKHOUSE_DISABLE_MEMORY_TRACKER: "1"
+    cap_add:
+      - SYS_NICE
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    volumes:
+      - ch_data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user=huyentry --password=huyentry_dev --query='SELECT 1'"]
+      interval: 3s
+      retries: 10
+      start_period: 5s
+
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: huyentry
+      RABBITMQ_DEFAULT_PASS: huyentry_dev
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_running"]
+      interval: 3s
+      retries: 15
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: huyentry
+      MINIO_ROOT_PASSWORD: huyentry_dev
+    ports:
+      - "9001:9001"
+      - "9002:9000"
+    volumes:
+      - minio_data:/data
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_PORT: 8082
+      KC_HOSTNAME: localhost
+    ports:
+      - "8082:8082"
+    volumes:
+      - ./docker/keycloak:/opt/keycloak/data/import
+
+volumes:
+  pg_data:
+  ch_data:
+  rmq_data:
+  redis_data:
+  minio_data:
