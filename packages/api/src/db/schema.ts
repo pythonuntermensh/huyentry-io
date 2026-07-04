@@ -9,7 +9,7 @@ const tsvector = customType<{ data: string; driverData: string }>({
 export const userRoleEnum = pgEnum('user_role', ['superadmin', 'admin', 'member', 'guest']);
 export const issueStatusEnum = pgEnum('issue_status', ['unresolved', 'resolved', 'ignored', 'escalating']);
 export const alertSeverityEnum = pgEnum('alert_severity', ['info', 'warning', 'critical']);
-export const alertChannelTypeEnum = pgEnum('alert_channel_type', ['telegram_chat', 'telegram_dm', 'webhook', 'email']);
+export const alertChannelTypeEnum = pgEnum('alert_channel_type', ['telegram_chat', 'webhook']);
 
 // ── Organizations ──
 export const organizations = pgTable('organizations', {
@@ -150,7 +150,9 @@ export const alertRules = pgTable('alert_rules', {
   projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }).notNull(),
   name: varchar('name', { length: 255 }).notNull(),
   conditions: jsonb('conditions').default('["new_issue"]').notNull(),
-  // conditions: ["new_issue", "re_opened", "escalating", "error_spike"]
+  filters: jsonb('filters').default('{}').notNull(),
+  // Supported trigger is intentionally simple for internal use: ["new_issue"]
+  // filters: { environment?, release?, level?, minEvents? }
   severity: alertSeverityEnum('severity').default('warning').notNull(),
   enabled: boolean('enabled').default(true).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -165,14 +167,32 @@ export const alertChannels = pgTable('alert_channels', {
   alertRuleId: uuid('alert_rule_id').references(() => alertRules.id, { onDelete: 'cascade' }).notNull(),
   type: alertChannelTypeEnum('type').notNull(),
   config: jsonb('config').default('{}').notNull(),
-  // telegram_chat: { chat_id, topic_id?, bot_token? }
-  // telegram_dm: { user_id }
+  // telegram_chat: { chat_id, topic_id? }
   // webhook: { url, secret? }
-  // email: { address }
   throttleSeconds: integer('throttle_seconds').default(60).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => ({
   ruleIdx: index('alert_channels_rule_idx').on(table.alertRuleId),
+}));
+
+// ── Alert Delivery History ──
+export const alertDeliveries = pgTable('alert_deliveries', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  alertRuleId: uuid('alert_rule_id').references(() => alertRules.id, { onDelete: 'set null' }),
+  alertChannelId: uuid('alert_channel_id').references(() => alertChannels.id, { onDelete: 'set null' }),
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }).notNull(),
+  issueId: uuid('issue_id'),
+  alertType: varchar('alert_type', { length: 50 }).notNull(),
+  channelType: varchar('channel_type', { length: 50 }).notNull(),
+  status: varchar('status', { length: 20 }).notNull(),
+  attempts: integer('attempts').default(1).notNull(),
+  responseStatus: integer('response_status'),
+  error: text('error'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  projectIdx: index('alert_deliveries_project_idx').on(table.projectId),
+  ruleIdx: index('alert_deliveries_rule_idx').on(table.alertRuleId),
+  createdAtIdx: index('alert_deliveries_created_at_idx').on(table.createdAt),
 }));
 
 // ── Source Maps ──

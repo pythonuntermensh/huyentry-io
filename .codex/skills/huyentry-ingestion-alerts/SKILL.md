@@ -1,6 +1,6 @@
 ---
 name: huyentry-ingestion-alerts
-description: "Use when modifying Huyentry SDK event payloads, DSN ingestion, fingerprinting, issue grouping, Redis rate limiting, RabbitMQ event publishing, ClickHouse event storage, source maps, alert rules, Telegram/webhook/email dispatch, or worker/alerter behavior."
+description: "Use when modifying Huyentry SDK event payloads, DSN ingestion, fingerprinting, issue grouping, Redis rate limiting, RabbitMQ event publishing, ClickHouse event storage, source maps, alert rules, Telegram/webhook dispatch, or worker/alerter behavior."
 ---
 
 # Huyentry Ingestion Alerts

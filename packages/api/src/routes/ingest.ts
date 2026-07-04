@@ -48,6 +48,7 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
       timestamp: payload.timestamp || new Date().toISOString(),
       environment: payload.environment || payload.tags?.environment || 'production',
       release: payload.release || payload.tags?.release,
+      level: payload.level || payload.tags?.level || 'error',
       exception_type: payload.exception?.values?.[0]?.type || payload.exception?.type || 'Unknown',
       exception_value: payload.exception?.values?.[0]?.value || payload.exception?.value || '',
       exception_mechanism: payload.exception?.values?.[0]?.mechanism?.type || payload.exception?.mechanism?.type,
@@ -91,6 +92,7 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
     // Find existing issue or create new (must run BEFORE publishEvent for _issue_id)
     let issueId: string;
     let isNewIssue = false;
+    let eventCount = 1;
     const [existingIssue] = await db.select({ id: issues.id, eventCount: issues.eventCount })
       .from(issues)
       .where(and(eq(issues.projectId, project.id), eq(issues.fingerprint, fingerprint)))
@@ -98,10 +100,11 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
 
     if (existingIssue) {
       issueId = existingIssue.id;
+      eventCount = (existingIssue.eventCount || 0) + 1;
       await db.update(issues)
         .set({
           lastSeen: ts,
-          eventCount: (existingIssue.eventCount || 0) + 1,
+          eventCount,
           title,
           updatedAt: new Date(),
         })
@@ -113,7 +116,7 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
         fingerprint,
         title,
         culprit: event.exception_type,
-        level: 'error',
+        level: event.level,
         firstSeen: ts,
         lastSeen: ts,
         eventCount: 1,
@@ -141,7 +144,7 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
 
     // Publish to queue (for ClickHouse + alerts) with issue_id attached
     await publishEvent({ ...event, _issue_id: issueId });
-    if (isNewIssue) {
+    if (isNewIssue || eventCount > 1) {
       await publishAlert({
         type: 'new_issue',
         issue_id: issueId,
@@ -151,6 +154,10 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
         timestamp: event.timestamp,
         exception_type: event.exception_type,
         environment: event.environment,
+        release: event.release,
+        level: event.level,
+        event_count: eventCount,
+        is_new_issue: isNewIssue,
       });
     }
 
@@ -178,6 +185,7 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
       timestamp: t.Optional(t.String()),
       environment: t.Optional(t.String()),
       release: t.Optional(t.String()),
+      level: t.Optional(t.String()),
       exception: t.Optional(t.Object({
         values: t.Optional(t.Array(t.Object({
           type: t.Optional(t.String()),

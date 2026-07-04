@@ -32,8 +32,10 @@
 
 1. Alert rules are configured per project.
 2. Channels belong to alert rules.
-3. Supported channel types are `telegram_chat`, `telegram_dm`, `webhook`, and `email`.
-4. Throttling should happen per project, rule, issue/event type, and channel where possible.
+3. The supported trigger is `new_issue`, with optional filters for environment, release, level, and minimum issue events.
+4. Supported channel types are `telegram_chat` and `webhook`.
+5. Delivery history records sent, failed, and throttled attempts.
+6. Throttling happens per project, rule, issue/event type, and channel.
 
 ## Roadmap Priorities
 

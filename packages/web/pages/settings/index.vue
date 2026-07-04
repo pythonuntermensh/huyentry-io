@@ -57,17 +57,6 @@
         <p class="text-xs text-text-muted mt-2">Send this code to the user. They go to /login → "Register" and enter it.</p>
       </div>
 
-      <!-- Telegram Link -->
-      <div class="card-3d max-w-lg">
-        <h2 class="text-sm font-semibold text-text mb-4">Link Telegram</h2>
-        <p class="text-xs text-text-muted mb-3">Link your Telegram account to receive alerts in DMs</p>
-        <div class="flex gap-2">
-          <input v-model="telegramUserId" class="input flex-1" placeholder="Your Telegram User ID" />
-          <button @click="linkTelegram" class="btn-primary" :disabled="!telegramUserId">Link</button>
-        </div>
-        <div v-if="telegramLinked" class="text-xs text-success mt-2">Telegram linked</div>
-      </div>
-
       <!-- 2FA -->
       <div class="card-3d max-w-lg">
         <h2 class="text-sm font-semibold text-text mb-4">Two-Factor Authentication</h2>
@@ -96,8 +85,6 @@ definePageMeta({ middleware: 'auth' });
 const config = useRuntimeConfig();
 const auth = useAuthStore();
 
-const telegramUserId = ref('');
-const telegramLinked = ref(false);
 const passwords = ref({ current: '', new: '' });
 const pwError = ref('');
 const pwSuccess = ref('');
@@ -135,15 +122,6 @@ const createInvite = async () => {
   }
 };
 
-const linkTelegram = async () => {
-  const res = await fetch(`${config.public.apiUrl}/auth/link-telegram`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${auth.token}` },
-    body: JSON.stringify({ telegramUserId: telegramUserId.value }),
-  });
-  if (res.ok) telegramLinked.value = true;
-};
-
 const enable2FA = async () => {
   await fetch(`${config.public.apiUrl}/auth/2fa/enable`, { method: 'POST', headers: { Authorization: `Bearer ${auth.token}` } });
   await auth.fetchUser();
@@ -166,9 +144,13 @@ const changePassword = async () => {
 };
 
 onMounted(async () => {
+  if (!auth.isSuperadmin) return;
+
   // Load existing Telegram token
   try {
-    const res = await fetch(`${config.public.apiUrl}/api/settings/telegram_bot_token`);
+    const res = await fetch(`${config.public.apiUrl}/api/settings/telegram_bot_token`, {
+      headers: { Authorization: `Bearer ${auth.token}` },
+    });
     if (res.ok) {
       const data = await res.json();
       if (data.value) telegramToken.value = data.value;

@@ -28,7 +28,7 @@ async function migrate() {
   `);
   await db.execute(sql`
     DO $$ BEGIN
-      CREATE TYPE alert_channel_type AS ENUM ('telegram_chat', 'telegram_dm', 'webhook', 'email');
+      CREATE TYPE alert_channel_type AS ENUM ('telegram_chat', 'webhook');
     EXCEPTION WHEN duplicate_object THEN NULL;
     END $$;
   `);
@@ -184,12 +184,23 @@ async function migrate() {
       project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
       name VARCHAR(255) NOT NULL,
       conditions JSONB DEFAULT '["new_issue"]' NOT NULL,
+      filters JSONB DEFAULT '{}' NOT NULL,
       severity alert_severity DEFAULT 'warning' NOT NULL,
       enabled BOOLEAN DEFAULT TRUE NOT NULL,
       created_at TIMESTAMP DEFAULT NOW() NOT NULL,
       updated_at TIMESTAMP DEFAULT NOW() NOT NULL
     );
     CREATE INDEX IF NOT EXISTS alert_rules_project_idx ON alert_rules(project_id);
+  `);
+  await db.execute(sql`
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'alert_rules' AND column_name = 'filters'
+      ) THEN
+        ALTER TABLE alert_rules ADD COLUMN filters JSONB DEFAULT '{}' NOT NULL;
+      END IF;
+    END $$;
   `);
 
   // Alert Channels
@@ -203,6 +214,33 @@ async function migrate() {
       created_at TIMESTAMP DEFAULT NOW() NOT NULL
     );
     CREATE INDEX IF NOT EXISTS alert_channels_rule_idx ON alert_channels(alert_rule_id);
+  `);
+  await db.execute(sql`
+    DELETE FROM alert_channels WHERE type::text NOT IN ('telegram_chat', 'webhook');
+    UPDATE alert_rules SET conditions = '["new_issue"]'::jsonb
+      WHERE conditions IS DISTINCT FROM '["new_issue"]'::jsonb;
+    UPDATE alert_rules SET filters = '{}'::jsonb WHERE filters IS NULL;
+  `);
+
+  // Alert Delivery History
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS alert_deliveries (
+      id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+      alert_rule_id UUID REFERENCES alert_rules(id) ON DELETE SET NULL,
+      alert_channel_id UUID REFERENCES alert_channels(id) ON DELETE SET NULL,
+      project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      issue_id UUID,
+      alert_type VARCHAR(50) NOT NULL,
+      channel_type VARCHAR(50) NOT NULL,
+      status VARCHAR(20) NOT NULL,
+      attempts INTEGER DEFAULT 1 NOT NULL,
+      response_status INTEGER,
+      error TEXT,
+      created_at TIMESTAMP DEFAULT NOW() NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS alert_deliveries_project_idx ON alert_deliveries(project_id);
+    CREATE INDEX IF NOT EXISTS alert_deliveries_rule_idx ON alert_deliveries(alert_rule_id);
+    CREATE INDEX IF NOT EXISTS alert_deliveries_created_at_idx ON alert_deliveries(created_at);
   `);
 
   // Source Maps

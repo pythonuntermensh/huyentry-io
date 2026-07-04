@@ -239,13 +239,15 @@
 Project
   └── AlertRule
         ├── id, name
-        ├── conditions (new_issue, re_opened, escalating, error_spike > N per minute)
+        ├── conditions (new_issue)
+        ├── filters { environment?, release?, level?, minEvents? }
         ├── severity (info, warning, critical)
         ├── enabled (bool)
         │
         └── AlertChannel[]  (multiple per rule)
-              ├── type: telegram_chat | telegram_dm | webhook
-              ├── config: { chat_id, topic_id?, bot_token } — для telegram
+              ├── type: telegram_chat | webhook
+              ├── config: { chat_id, topic_id? } — для telegram
+              ├── config: { url, secret? } — для webhook
               └── throttle_seconds (не слать чаще чем раз в N сек)
 ```
 
@@ -254,14 +256,12 @@ Project
 - На глобальном уровне задается Telegram Bot Token
 - На проекте добавляются Alert Channels:
   - **telegram_chat**: chat_id + опционально topic_id (если чат с топиками)
-  - **telegram_dm**: user_id (пользователь привязывает свой Telegram к аккаунту — получает алерты в ЛС)
 - Throttling: минимальный интервал между алертами одного типа по одному issue
 
 ### 5.3. Critical Alerts
 
 - Отдельный флаг critical в AlertRule
 - Идут с пометкой 🚨 CRITICAL в сообщении
-- Обходят throttling (доставляются всегда)
 - Могут быть настроены на отдельный канал (например, специальный «дежурный» чат)
 
 ---

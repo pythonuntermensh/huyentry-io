@@ -13,7 +13,7 @@
 - Project and event identity: `project_id`, `event_id`, `_issue_id`
 - Exception: `exception_type`, `exception_value`, `exception_mechanism`, `stack_trace`
 - Context: `breadcrumbs`, `tags`, `user_id`, `user_email`, `user_ip`, `contexts`, `request_*`, `sdk_*`, `extra`
-- Time: `timestamp`, `environment`, `release`
+- Time: `timestamp`, `environment`, `release`, `level`
 
 ## Storage Ownership
 
@@ -24,9 +24,9 @@
 
 ## Alert Contract
 
-- Rules belong to projects and include `conditions`, `severity`, `enabled`.
+- Rules belong to projects and include the simple `new_issue` condition, `severity`, `enabled`, and optional filters for `environment`, `release`, `level`, and `minEvents`.
 - Channels belong to rules and include `type`, `config`, and `throttleSeconds`.
-- Telegram chat config supports `chat_id`, optional `topic_id`, and optional `bot_token`.
-- Telegram DM config supports `user_id`.
+- Telegram chat config supports `chat_id` and optional `topic_id`.
+- The Telegram bot token comes from `global_settings.telegram_bot_token`, with `TELEGRAM_BOT_TOKEN` as a fallback.
 - Webhook config supports `url` and optional `secret`.
-- Email config supports `address`.
+- The alerter records `sent`, `failed`, and `throttled` delivery history in PostgreSQL.

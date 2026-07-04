@@ -24,6 +24,7 @@ It ingests SDK events, groups them into issues, stores metadata in PostgreSQL an
 - Frontend build: `bun run --cwd packages/web build`
 - API typecheck: `bunx tsc --noEmit -p packages/api/tsconfig.json`
 - Worker typecheck: `bunx tsc --noEmit -p packages/worker/tsconfig.json`
+- Alerter typecheck: `bunx tsc --noEmit -p packages/alerter/tsconfig.json`
 
 ## Repository Rules
 
@@ -38,7 +39,7 @@ It ingests SDK events, groups them into issues, stores metadata in PostgreSQL an
 - Ingestion must authenticate by public DSN, apply project rate limiting, normalize payloads, generate fingerprints, and update/create the PostgreSQL issue before publishing the event with `_issue_id`.
 - RabbitMQ is the queue. Redis is only for cache, sessions, and rate limits.
 - ClickHouse stores full event payloads and time-series aggregates. PostgreSQL stores orgs, users, projects, issues, event metadata, alert rules, API keys, source maps, and global settings.
-- Alert rules are per-project and can target Telegram chat/topic, Telegram DM, webhook, or email.
+- Alert rules are per-project, use the simple `new_issue` trigger, support filters for environment/release/level/min events, and can target Telegram chat/topic or webhook.
 
 ## Frontend Rules
 
