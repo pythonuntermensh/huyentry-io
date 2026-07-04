@@ -71,6 +71,8 @@ Browser ← Nuxt Frontend (8080) ← Query API (3001) ←─┘
 
 ## SDK Integration
 
+For LabelsDev service-by-service rollout, see [docs/integrations/labelsdev-services.md](docs/integrations/labelsdev-services.md).
+
 ### JavaScript / Vue / Nuxt
 ```js
 import { Huyentry } from '@huyentry/js';
