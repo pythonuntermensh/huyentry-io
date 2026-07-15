@@ -17,7 +17,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@huyentry/js": "0.2.0"
+    "@huyentry/js": "workspace:*"
   },
   "peerDependencies": {
     "vue": ">=3.3.0"

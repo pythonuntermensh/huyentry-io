@@ -17,7 +17,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@huyentry/js": "0.2.0"
+    "@huyentry/js": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.6.0"

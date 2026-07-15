@@ -70,7 +70,7 @@
       "name": "@huyentry/vue",
       "version": "0.2.0",
       "dependencies": {
-        "@huyentry/js": "0.2.0",
+        "@huyentry/js": "workspace:*",
       },
       "devDependencies": {
         "typescript": "^5.6.0",
