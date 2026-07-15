@@ -28,6 +28,9 @@ workflows:
                 set -eu
                 test "$SOURCECRAFT_COMMIT_REF_NAME" = "sdk-v${SDK_VERSION}"
                 bun install --frozen-lockfile
+                bun run --cwd packages/sdks/js build
+                bun run --cwd packages/sdks/node build
+                bun run --cwd packages/sdks/vue build
                 bun test \
                   packages/api/src/utils/event.test.ts \
                   packages/api/src/utils/fingerprint.test.ts \
@@ -35,17 +38,17 @@ workflows:
                   packages/sdks/js/src/index.test.ts \
                   packages/sdks/node/src/index.test.ts \
                   packages/sdks/vue/src/index.test.ts
-                packages/api/node_modules/.bin/tsc --noEmit -p packages/api/tsconfig.json
-                packages/worker/node_modules/.bin/tsc --noEmit -p packages/worker/tsconfig.json
-                bun run --cwd packages/sdks/js build
-                bun run --cwd packages/sdks/node build
-                bun run --cwd packages/sdks/vue build
+                bun packages/api/node_modules/typescript/bin/tsc --noEmit -p packages/api/tsconfig.json
+                bun packages/worker/node_modules/typescript/bin/tsc --noEmit -p packages/worker/tsconfig.json
                 bun -e 'for (const path of ["packages/sdks/js/package.json", "packages/sdks/node/package.json", "packages/sdks/vue/package.json"]) { const pkg = await Bun.file(path).json(); if (pkg.version !== process.env.SDK_VERSION) process.exit(1); }'
-                bun -e 'const pkg = await Bun.file("packages/sdks/node/package.json").json(); if (pkg.dependencies["@huyentry/js"] !== process.env.SDK_VERSION) process.exit(1);'
                 mkdir -p /tmp/sdk-pack
                 (cd packages/sdks/js && bun pm pack --destination /tmp/sdk-pack)
                 (cd packages/sdks/node && bun pm pack --destination /tmp/sdk-pack)
                 (cd packages/sdks/vue && bun pm pack --destination /tmp/sdk-pack)
+                mkdir -p /tmp/sdk-pack/node /tmp/sdk-pack/vue
+                tar -xzf "/tmp/sdk-pack/huyentry-node-${SDK_VERSION}.tgz" -C /tmp/sdk-pack/node
+                tar -xzf "/tmp/sdk-pack/huyentry-vue-${SDK_VERSION}.tgz" -C /tmp/sdk-pack/vue
+                bun -e 'for (const path of ["/tmp/sdk-pack/node/package/package.json", "/tmp/sdk-pack/vue/package/package.json"]) { const pkg = await Bun.file(path).json(); if (pkg.dependencies["@huyentry/js"] !== process.env.SDK_VERSION) process.exit(1); }'
 
       - name: check-python
         cubes:
