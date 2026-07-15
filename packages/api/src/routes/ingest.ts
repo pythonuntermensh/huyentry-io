@@ -1,19 +1,31 @@
 import { Elysia, t } from 'elysia';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { checkRateLimit } from '../db/redis';
-import { publishEvent, publishAlert } from '../db/rabbitmq';
-import { parseUserAgent, generateDsnPublic } from '../utils/helpers';
+import { parseUserAgent } from '../utils/helpers';
 import { generateFingerprint, normalizeTitle } from '../utils/fingerprint';
 import { broadcast } from '../wsBroadcaster';
+import { applyFrames, normalizeIncomingEvent } from '../utils/event';
+import { symbolicateFrames } from '../services/symbolicate';
+import { drainEventOutbox } from '../services/outbox';
 
-const { projects, issues, issueEvents } = schema;
+const { projects, issues, issueEvents, eventOutbox } = schema;
 
 export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
   // ── Ingest error event (called by SDKs) ──
   .post('/:dsnKey', async ({ params, body, request, set }) => {
     const { dsnKey } = params;
     const payload = body as any;
+
+    const contentLength = Number(request.headers.get('content-length') || 0);
+    if (contentLength > 200_000 || JSON.stringify(payload).length > 200_000) {
+      set.status = 413;
+      return { error: 'Event payload too large' };
+    }
+    if (payload.schema_version && !['0.1', '0.2'].includes(payload.schema_version)) {
+      set.status = 400;
+      return { error: 'Unsupported event schema version' };
+    }
 
     // Resolve project by DSN public key
     const [project] = await db
@@ -29,89 +41,34 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
 
     // Rate limit check
     const limitKey = `ingest:${project.id}`;
-    const { allowed } = await checkRateLimit(limitKey, project.rateLimitPerMin);
+    const { allowed, remaining } = await checkRateLimit(limitKey, project.rateLimitPerMin);
+    set.headers['X-RateLimit-Remaining'] = String(remaining);
     if (!allowed) {
       set.status = 429;
+      set.headers['Retry-After'] = '60';
       return { error: 'Rate limit exceeded' };
     }
 
     const ua = request.headers.get('user-agent') || '';
     const { browser, os } = parseUserAgent(ua);
-    const clientIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-      || request.headers.get('x-real-ip')
-      || 'unknown';
+    let event = normalizeIncomingEvent(payload, project.id, { browser, os });
 
-    // Normalize incoming event
-    const event = {
-      event_id: payload.event_id || crypto.randomUUID(),
-      project_id: project.id,
-      timestamp: payload.timestamp || new Date().toISOString(),
-      environment: payload.environment || payload.tags?.environment || 'production',
-      release: payload.release || payload.tags?.release,
-      level: payload.level || payload.tags?.level || 'error',
-      exception_type: payload.exception?.values?.[0]?.type || payload.exception?.type || 'Unknown',
-      exception_value: payload.exception?.values?.[0]?.value || payload.exception?.value || '',
-      exception_mechanism: payload.exception?.values?.[0]?.mechanism?.type || payload.exception?.mechanism?.type,
-      stack_trace: payload.exception?.values?.[0]?.stacktrace?.frames
-        ? JSON.stringify(payload.exception.values[0].stacktrace.frames)
-        : JSON.stringify(payload.exception?.stacktrace?.frames || []),
-      breadcrumbs: JSON.stringify(payload.breadcrumbs || []),
-      tags: payload.tags || {},
-      user_id: payload.user?.id,
-      user_email: payload.user?.email,
-      user_ip: payload.user?.ip_address || clientIp,
-      contexts: JSON.stringify({
-        os: payload.contexts?.os || { name: os },
-        browser: payload.contexts?.browser || { name: browser },
-        runtime: payload.contexts?.runtime,
-        device: payload.contexts?.device,
-      }),
-      request_url: payload.request?.url,
-      request_method: payload.request?.method,
-      request_headers: JSON.stringify(payload.request?.headers || {}),
-      sdk_name: payload.sdk?.name,
-      sdk_version: payload.sdk?.version,
-      extra: JSON.stringify(payload.extra || {}),
-      // Raw for fingerprinting
-      _raw_exception_type: payload.exception?.values?.[0]?.type || payload.exception?.type || '',
-      _raw_exception_value: payload.exception?.values?.[0]?.value || payload.exception?.value || '',
-      _raw_stack_text: payload.exception?.values?.[0]?.stacktrace?.frames
-        ?.map((f: any) => `at ${f.function || 'anonymous'} (${f.filename || 'unknown'}:${f.lineno || 0})`)
-        .join('\n') || '',
-    };
+    // Source maps change function/file identity, so symbolication must happen before fingerprinting.
+    const symbolication = await symbolicateFrames(project.id, event.release, event._frames);
+    event = applyFrames(event, symbolication.frames);
+    event.symbolication_status = symbolication.status;
 
-    // ── Direct DB write (issues created/updated immediately) ──
     const fingerprint = generateFingerprint({
       exception_type: event._raw_exception_type,
       exception_value: event._raw_exception_value,
       stack_trace: event._raw_stack_text,
+      fingerprint: event.custom_fingerprint,
     });
     const title = normalizeTitle(event.exception_type, event.exception_value);
     const ts = new Date(event.timestamp);
-
-    // Find existing issue or create new (must run BEFORE publishEvent for _issue_id)
-    let issueId: string;
-    let isNewIssue = false;
-    let eventCount = 1;
-    const [existingIssue] = await db.select({ id: issues.id, eventCount: issues.eventCount })
-      .from(issues)
-      .where(and(eq(issues.projectId, project.id), eq(issues.fingerprint, fingerprint)))
-      .limit(1);
-
-    if (existingIssue) {
-      issueId = existingIssue.id;
-      eventCount = (existingIssue.eventCount || 0) + 1;
-      await db.update(issues)
-        .set({
-          lastSeen: ts,
-          eventCount,
-          title,
-          updatedAt: new Date(),
-        })
-        .where(eq(issues.id, issueId));
-    } else {
-      isNewIssue = true;
-      const [newIssue] = await db.insert(issues).values({
+    const contexts = JSON.parse(event.contexts || '{}');
+    const result = await db.transaction(async tx => {
+      const [createdIssue] = await tx.insert(issues).values({
         projectId: project.id,
         fingerprint,
         title,
@@ -119,35 +76,47 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
         level: event.level,
         firstSeen: ts,
         lastSeen: ts,
-        eventCount: 1,
+        eventCount: 0,
         userCount: event.user_id ? 1 : 0,
-      }).returning();
-      issueId = newIssue.id;
+      }).onConflictDoNothing({ target: [issues.projectId, issues.fingerprint] }).returning();
+      const isNewIssue = !!createdIssue;
+      const issue = createdIssue || (await tx.select().from(issues)
+        .where(and(eq(issues.projectId, project.id), eq(issues.fingerprint, fingerprint)))
+        .limit(1))[0];
+      if (!issue) throw new Error('Issue grouping failed');
 
-      // Broadcast to WebSocket clients
-      broadcast({
-        type: 'new_issue',
-        issue: {
-          id: newIssue.id,
-          fingerprint: newIssue.fingerprint,
-          title: newIssue.title,
-          culprit: newIssue.culprit,
-          level: newIssue.level,
-          status: newIssue.status,
-          eventCount: newIssue.eventCount,
-          userCount: newIssue.userCount,
-          firstSeen: newIssue.firstSeen,
-          lastSeen: newIssue.lastSeen,
-        },
-      });
-    }
+      const [insertedEvent] = await tx.insert(issueEvents).values({
+        issueId: issue.id,
+        eventId: event.event_id,
+        timestamp: ts,
+        environment: event.environment,
+        release: event.release,
+        userId: event.user_id,
+        os: contexts.os?.name || '',
+        browser: contexts.browser?.name || '',
+        runtime: contexts.runtime?.name || '',
+        sdkName: event.sdk_name,
+        sdkVersion: event.sdk_version,
+        service: event.service,
+        component: event.component,
+        mechanism: event.mechanism,
+        handled: event.handled,
+        symbolicationStatus: event.symbolication_status,
+      }).onConflictDoNothing({ target: issueEvents.eventId }).returning({ id: issueEvents.id });
+      if (!insertedEvent) return { duplicate: true, issue, isNewIssue: false };
 
-    // Publish to queue (for ClickHouse + alerts) with issue_id attached
-    await publishEvent({ ...event, _issue_id: issueId });
-    if (isNewIssue || eventCount > 1) {
-      await publishAlert({
+      const [updatedIssue] = await tx.update(issues).set({
+        lastSeen: ts,
+        eventCount: sql`${issues.eventCount} + 1`,
+        title,
+        updatedAt: new Date(),
+      }).where(eq(issues.id, issue.id)).returning();
+
+      const { _frames, _raw_exception_type, _raw_exception_value, _raw_stack_text, ...publicEvent } = event;
+      const enrichedEvent = { ...publicEvent, _issue_id: issue.id };
+      const alertPayload = {
         type: 'new_issue',
-        issue_id: issueId,
+        issue_id: issue.id,
         project_id: project.id,
         event_id: event.event_id,
         title,
@@ -156,41 +125,48 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
         environment: event.environment,
         release: event.release,
         level: event.level,
-        event_count: eventCount,
+        event_count: updatedIssue.eventCount,
         is_new_issue: isNewIssue,
+      };
+      await tx.insert(eventOutbox).values({
+        eventId: event.event_id,
+        eventPayload: enrichedEvent,
+        alertPayload,
       });
-    }
 
-    // Write event metadata
-    await db.insert(issueEvents).values({
-      issueId,
-      eventId: event.event_id,
-      timestamp: ts,
-      environment: event.environment,
-      release: event.release,
-      userId: event.user_id,
-      userEmail: event.user_email,
-      ipAddress: event.user_ip,
-      os: event.contexts ? (() => { try { return JSON.parse(event.contexts).os?.name; } catch { return ''; } })() : '',
-      browser: event.contexts ? (() => { try { return JSON.parse(event.contexts).browser?.name; } catch { return ''; } })() : '',
-      runtime: event.contexts ? (() => { try { return JSON.parse(event.contexts).runtime?.name; } catch { return ''; } })() : '',
-      sdkName: event.sdk_name,
-      sdkVersion: event.sdk_version,
+      return { duplicate: false, issue: updatedIssue, isNewIssue };
     });
 
-    return { id: event.event_id };
+    if (result.duplicate) return { id: event.event_id, duplicate: true };
+    if (result.isNewIssue) {
+      broadcast({ type: 'new_issue', issue: result.issue });
+    }
+
+    const delivered = await drainEventOutbox(event.event_id);
+    if (!delivered) set.status = 202;
+    return { id: event.event_id, queued: !delivered };
   }, {
     body: t.Object({
       event_id: t.Optional(t.String()),
+      schema_version: t.Optional(t.String()),
       timestamp: t.Optional(t.String()),
       environment: t.Optional(t.String()),
       release: t.Optional(t.String()),
+      service: t.Optional(t.String()),
+      component: t.Optional(t.String()),
       level: t.Optional(t.String()),
+      message: t.Optional(t.String()),
+      handled: t.Optional(t.Boolean()),
+      mechanism: t.Optional(t.String()),
+      fingerprint: t.Optional(t.Array(t.String())),
+      request_id: t.Optional(t.String()),
+      correlation_id: t.Optional(t.String()),
+      trace_id: t.Optional(t.String()),
       exception: t.Optional(t.Object({
         values: t.Optional(t.Array(t.Object({
           type: t.Optional(t.String()),
           value: t.Optional(t.String()),
-          mechanism: t.Optional(t.Object({ type: t.Optional(t.String()) })),
+          mechanism: t.Optional(t.Object({ type: t.Optional(t.String()), handled: t.Optional(t.Boolean()) })),
           stacktrace: t.Optional(t.Object({
             frames: t.Optional(t.Array(t.Object({
               filename: t.Optional(t.String()),
@@ -205,7 +181,7 @@ export const ingestRoutes = new Elysia({ prefix: '/api/ingest' })
         }))),
         type: t.Optional(t.String()),
         value: t.Optional(t.String()),
-        mechanism: t.Optional(t.Object({ type: t.Optional(t.String()) })),
+        mechanism: t.Optional(t.Object({ type: t.Optional(t.String()), handled: t.Optional(t.Boolean()) })),
         stacktrace: t.Optional(t.Object({
           frames: t.Optional(t.Array(t.Any())),
         })),

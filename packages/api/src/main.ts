@@ -14,6 +14,7 @@ import { sourcemapRoutes } from './routes/sourcemaps';
 import { analyticsRoutes } from './routes/analytics';
 import { settingsRoutes } from './routes/settings';
 import { oidcRoutes } from './routes/oidc';
+import { startEventOutboxPublisher, stopEventOutboxPublisher } from './services/outbox';
 
 const INGEST_PORT = parseInt(process.env.INGEST_PORT || '3000');
 const API_PORT = parseInt(process.env.API_PORT || '3001');
@@ -92,6 +93,7 @@ async function bootstrap() {
 
   // Bootstrap superadmin
   await bootstrapSuperadmin();
+  startEventOutboxPublisher();
 
   // Start servers
   const ingestServer = ingestApp.listen({ port: INGEST_PORT, hostname: '0.0.0.0' });
@@ -105,6 +107,7 @@ async function bootstrap() {
     console.log('[huyentry] Shutting down...');
     ingestServer.stop();
     queryServer.stop();
+    await stopEventOutboxPublisher();
     process.exit(0);
   };
 

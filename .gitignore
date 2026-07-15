@@ -1,5 +1,8 @@
 node_modules/
 dist/
+target/
+build/
+*.egg-info/
 .output/
 .nuxt/
 .data/

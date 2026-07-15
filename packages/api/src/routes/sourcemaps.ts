@@ -1,7 +1,8 @@
 import { Elysia, t } from 'elysia';
+import { basename } from 'node:path';
 import { eq, and, count, sql } from 'drizzle-orm';
 import { db, schema } from '../db';
-import { requireAuth, requireAdmin } from '../middleware/auth';
+import { requireAuth, requireAdmin, requireProjectApiKey } from '../middleware/auth';
 import { uploadFile, getFile } from '../db/minio';
 
 const { projects, sourceMaps } = schema;
@@ -39,26 +40,34 @@ export const sourcemapRoutes = new Elysia({ prefix: '/api/projects' })
 
   // ── Upload source maps (multipart: files + release field) ──
   .post('/:id/sourcemaps', async ({ params, request, body, set }) => {
-    const auth = await requireAdmin(request.headers);
-    if ('error' in auth) { set.status = auth.status; return { error: auth.error }; }
+    const apiKey = await requireProjectApiKey(request.headers, params.id, 'sourcemaps:write');
+    let adminOrgId: string | undefined;
+    if ('error' in apiKey) {
+      const auth = await requireAdmin(request.headers);
+      if ('error' in auth) { set.status = auth.status; return { error: auth.error }; }
+      adminOrgId = auth.user.organizationId;
+    }
 
-    // Verify project belongs to user's org
+    // Browser admins are organization-scoped; machine keys are already project-scoped.
     const [project] = await db.select({ id: projects.id, slug: projects.slug })
       .from(projects)
-      .where(and(
-        eq(projects.id, params.id),
-        eq(projects.organizationId, auth.user.organizationId),
-      ))
+      .where(adminOrgId
+        ? and(eq(projects.id, params.id), eq(projects.organizationId, adminOrgId))
+        : eq(projects.id, params.id))
       .limit(1);
 
     if (!project) { set.status = 404; return { error: 'Project not found' }; }
 
-    const release = body.release || 'default';
+    const release = body.release;
     const files: any[] = Array.isArray(body.files) ? body.files : body.files ? [body.files] : [];
 
     if (files.length === 0) {
       set.status = 400;
       return { error: 'No files provided' };
+    }
+    if (files.length > 20) {
+      set.status = 400;
+      return { error: 'At most 20 source maps may be uploaded at once' };
     }
 
     const uploaded: Array<{ filename: string; release: string }> = [];
@@ -68,16 +77,22 @@ export const sourcemapRoutes = new Elysia({ prefix: '/api/projects' })
       try {
         // Validate file extension
         const fname = file.name || 'unknown.map';
-        if (!fname.endsWith('.map')) {
+        const baseFilename = basename(fname);
+        if (!baseFilename.endsWith('.map')) {
           errors.push({ filename: fname, error: 'Not a .map file' });
+          continue;
+        }
+        if (typeof file.size === 'number' && file.size > 20_000_000) {
+          errors.push({ filename: fname, error: 'Source map exceeds 20 MB limit' });
           continue;
         }
 
         // Sanitize filename: prevent path traversal
-        const safeFilename = fname.replace(/[^a-zA-Z0-9._\-]/g, '_').slice(-255);
-        const safeRelease = release.replace(/[^a-zA-Z0-9._\-]/g, '_').slice(0, 255);
+        const safeFilename = baseFilename.replace(/[^a-zA-Z0-9._\-]/g, '_').slice(-255);
+        const normalizedRelease = release.slice(0, 255);
+        const storageRelease = Buffer.from(normalizedRelease).toString('base64url');
 
-        const minioPath = `sourcemaps/${project.slug}/${safeRelease}/${safeFilename}`;
+        const minioPath = `sourcemaps/${project.slug}/${storageRelease}/${safeFilename}`;
 
         // Read file buffer
         let buffer: Buffer;
@@ -97,14 +112,14 @@ export const sourcemapRoutes = new Elysia({ prefix: '/api/projects' })
         // Record in DB
         await db.insert(sourceMaps).values({
           projectId: params.id,
-          release: safeRelease,
+          release: normalizedRelease,
           filename: safeFilename,
           minioPath,
         });
 
-        uploaded.push({ filename: safeFilename, release: safeRelease });
-      } catch (err: any) {
-        errors.push({ filename: file.name || 'unknown', error: err.message || 'Upload failed' });
+        uploaded.push({ filename: safeFilename, release: normalizedRelease });
+      } catch {
+        errors.push({ filename: file.name || 'unknown', error: 'Upload failed' });
       }
     }
 
@@ -116,7 +131,7 @@ export const sourcemapRoutes = new Elysia({ prefix: '/api/projects' })
   }, {
     body: t.Object({
       files: t.Any(),
-      release: t.Optional(t.String()),
+      release: t.String({ minLength: 1, maxLength: 255 }),
     }),
   })
 
@@ -136,7 +151,7 @@ export const sourcemapRoutes = new Elysia({ prefix: '/api/projects' })
 
     if (!project) { set.status = 404; return { error: 'Project not found' }; }
 
-    const safeRelease = params.release.replace(/[^a-zA-Z0-9._\-]/g, '_');
+    const requestedRelease = params.release.slice(0, 255);
     const safeFilename = params.filename.replace(/[^a-zA-Z0-9._\-]/g, '_');
 
     // Look up in DB
@@ -144,7 +159,7 @@ export const sourcemapRoutes = new Elysia({ prefix: '/api/projects' })
       .from(sourceMaps)
       .where(and(
         eq(sourceMaps.projectId, params.id),
-        eq(sourceMaps.release, safeRelease),
+        eq(sourceMaps.release, requestedRelease),
         eq(sourceMaps.filename, safeFilename),
       ))
       .limit(1);
@@ -162,7 +177,7 @@ export const sourcemapRoutes = new Elysia({ prefix: '/api/projects' })
     }
 
     set.headers['Content-Type'] = 'application/json';
-    set.headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+    set.headers['Cache-Control'] = 'private, max-age=31536000, immutable';
     return new Response(buffer as BodyInit);
   })
 
@@ -182,14 +197,14 @@ export const sourcemapRoutes = new Elysia({ prefix: '/api/projects' })
 
     if (!project) { set.status = 404; return { error: 'Project not found' }; }
 
-    const safeRelease = params.release.replace(/[^a-zA-Z0-9._\-]/g, '_');
+    const requestedRelease = params.release.slice(0, 255);
 
     // Get all records for this release before deleting
     const records = await db.select()
       .from(sourceMaps)
       .where(and(
         eq(sourceMaps.projectId, params.id),
-        eq(sourceMaps.release, safeRelease),
+        eq(sourceMaps.release, requestedRelease),
       ));
 
     // Note: MinIO objects are not deleted here to prevent accidental data loss.
@@ -198,8 +213,8 @@ export const sourcemapRoutes = new Elysia({ prefix: '/api/projects' })
     await db.delete(sourceMaps)
       .where(and(
         eq(sourceMaps.projectId, params.id),
-        eq(sourceMaps.release, safeRelease),
+        eq(sourceMaps.release, requestedRelease),
       ));
 
-    return { deleted: records.length, release: safeRelease };
+    return { deleted: records.length, release: requestedRelease };
   });

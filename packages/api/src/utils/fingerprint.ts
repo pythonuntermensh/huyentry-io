@@ -9,7 +9,12 @@ export function generateFingerprint(event: {
   exception_type: string;
   exception_value: string;
   stack_trace?: string;
+  fingerprint?: string[];
 }): string {
+  if (event.fingerprint?.length) {
+    return createHash('sha256').update(event.fingerprint.join('|')).digest('hex').slice(0, 32);
+  }
+
   const parts: string[] = [
     event.exception_type || 'Unknown',
   ];
@@ -23,13 +28,20 @@ export function generateFingerprint(event: {
       .slice(0, 3)
       .map(line => {
         // Strip file line:column numbers for stability
-        return line.replace(/:\d+:\d+/g, '');
+        return line
+          .replace(/[?#].*?(?=[\s)]|$)/g, '')
+          .replace(/:\d+:\d+/g, '')
+          .replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, '<id>')
+          .replace(/\b\d{4,}\b/g, '<n>');
       });
 
     parts.push(...frames);
   } else {
     // Fallback: use exception value hash
-    parts.push(event.exception_value?.slice(0, 200) || '');
+    parts.push((event.exception_value || '')
+      .replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, '<id>')
+      .replace(/\b\d{4,}\b/g, '<n>')
+      .slice(0, 200));
   }
 
   const input = parts.join('|');

@@ -1,8 +1,8 @@
 import amqp from 'amqplib';
-import type { Channel } from 'amqplib';
+import type { ConfirmChannel } from 'amqplib';
 
 let connection: any = null;
-let channel: Channel | null = null;
+let channel: ConfirmChannel | null = null;
 
 export const EXCHANGES = {
   EVENTS: 'events.ingested',
@@ -15,12 +15,12 @@ export const QUEUES = {
   ALERT_DISPATCH: 'alerts.dispatch',
 } as const;
 
-export async function getRabbitMQChannel(): Promise<Channel> {
+export async function getRabbitMQChannel(): Promise<ConfirmChannel> {
   if (channel) return channel;
 
   const url = process.env.RABBITMQ_URL || 'amqp://huyentry:huyentry_dev@localhost:5672';
   connection = await amqp.connect(url);
-  const ch = await connection.createChannel() as Channel;
+  const ch = await connection.createConfirmChannel() as ConfirmChannel;
   channel = ch;
 
   // Declare exchanges
@@ -46,6 +46,7 @@ export async function publishEvent(event: Record<string, unknown>): Promise<void
     persistent: true,
     contentType: 'application/json',
   });
+  await ch.waitForConfirms();
 }
 
 export async function publishAlert(alert: Record<string, unknown>): Promise<void> {
@@ -54,4 +55,5 @@ export async function publishAlert(alert: Record<string, unknown>): Promise<void
     persistent: true,
     contentType: 'application/json',
   });
+  await ch.waitForConfirms();
 }
