@@ -1,0 +1,159 @@
+tokens:
+  registry_publisher:
+    service_connection: huyentry-registry-publisher
+    scope: ref
+
+on:
+  push:
+    - workflows: [release-sdk]
+      filter:
+        tags: ["sdk-v*"]
+
+workflows:
+  release-sdk:
+    settings:
+      max_cube_duration: 15m
+    env:
+      SDK_VERSION: "0.2.0"
+      NPM_REGISTRY: https://registry.yandexcloud.net/npm/cn173ei2lm79ft3r2s7d
+      MAVEN_REGISTRY: https://registry.yandexcloud.net/maven/cn1uothesghpki4qshs7
+      PYPI_REGISTRY: https://registry.yandexcloud.net/pypi/cn1r828o2c4jeard9s36/legacy/
+    tasks:
+      - name: check-npm
+        cubes:
+          - name: test-and-pack-npm
+            image: oven/bun:1.3.14-alpine
+            script:
+              - |
+                set -eu
+                test "$SOURCECRAFT_COMMIT_REF_NAME" = "sdk-v${SDK_VERSION}"
+                bun install --frozen-lockfile
+                bun test \
+                  packages/api/src/utils/event.test.ts \
+                  packages/api/src/utils/fingerprint.test.ts \
+                  packages/api/src/services/symbolicate.test.ts \
+                  packages/sdks/js/src/index.test.ts \
+                  packages/sdks/node/src/index.test.ts \
+                  packages/sdks/vue/src/index.test.ts
+                packages/api/node_modules/.bin/tsc --noEmit -p packages/api/tsconfig.json
+                packages/worker/node_modules/.bin/tsc --noEmit -p packages/worker/tsconfig.json
+                bun run --cwd packages/sdks/js build
+                bun run --cwd packages/sdks/node build
+                bun run --cwd packages/sdks/vue build
+                bun -e 'for (const path of ["packages/sdks/js/package.json", "packages/sdks/node/package.json", "packages/sdks/vue/package.json"]) { const pkg = await Bun.file(path).json(); if (pkg.version !== process.env.SDK_VERSION) process.exit(1); }'
+                bun -e 'const pkg = await Bun.file("packages/sdks/node/package.json").json(); if (pkg.dependencies["@huyentry/js"] !== process.env.SDK_VERSION) process.exit(1);'
+                mkdir -p /tmp/sdk-pack
+                (cd packages/sdks/js && bun pm pack --destination /tmp/sdk-pack)
+                (cd packages/sdks/node && bun pm pack --destination /tmp/sdk-pack)
+                (cd packages/sdks/vue && bun pm pack --destination /tmp/sdk-pack)
+
+      - name: check-python
+        cubes:
+          - name: test-and-pack-python
+            image: python:3.11-slim
+            script:
+              - |
+                set -eu
+                test "$SOURCECRAFT_COMMIT_REF_NAME" = "sdk-v${SDK_VERSION}"
+                PYTHONPATH=packages/sdks/python python -m unittest discover -s packages/sdks/python/tests -v
+                python -m pip install --disable-pip-version-check --no-cache-dir build==1.3.0 twine==6.2.0
+                cd packages/sdks/python
+                python -c 'import configparser, os; c=configparser.ConfigParser(); c.read("setup.cfg"); assert c["metadata"]["version"] == os.environ["SDK_VERSION"]'
+                python -m build
+                python -m twine check dist/*
+                python -c 'import glob, zipfile; p=glob.glob("dist/*.whl"); assert len(p)==1; n=zipfile.ZipFile(p[0]).namelist(); assert "huyentry.py" in n and not any(x.endswith((".pem", ".key", ".npmrc", "settings.xml")) for x in n)'
+
+      - name: check-maven
+        cubes:
+          - name: test-and-pack-maven
+            image: maven:3.9.11-eclipse-temurin-21
+            script:
+              - |
+                set -eu
+                test "$SOURCECRAFT_COMMIT_REF_NAME" = "sdk-v${SDK_VERSION}"
+                cd packages/sdks/spring-boot
+                test "$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)" = "$SDK_VERSION"
+                mvn --no-transfer-progress test package
+                jar tf "target/huyentry-spring-boot-starter-${SDK_VERSION}.jar" | grep -q 'com/huyentry/sdk/Huyentry.class'
+
+      - name: publish-npm
+        needs: [check-npm, check-python, check-maven]
+        cubes:
+          - name: npm_iam_token
+            image: cr.yandex/sourcecraft/yc-iam:latest
+            env:
+              ID_TOKEN: ${{ tokens.registry_publisher.id_token }}
+              YC_SA_ID: ${{ tokens.registry_publisher.service_account_id }}
+          - name: publish-npm-packages
+            image: oven/bun:1.3.14-alpine
+            env:
+              NPM_AUTH: ${{ cubes.npm_iam_token.outputs.IAM_TOKEN }}
+            script:
+              - |
+                set -eu
+                test "$SOURCECRAFT_COMMIT_REF_NAME" = "sdk-v${SDK_VERSION}"
+                bun install --frozen-lockfile
+                bun run --cwd packages/sdks/js build
+                bun run --cwd packages/sdks/node build
+                bun run --cwd packages/sdks/vue build
+                trap 'rm -f "$HOME/.npmrc"' EXIT
+                printf '%s\n' \
+                  "@huyentry:registry=${NPM_REGISTRY}" \
+                  '//registry.yandexcloud.net/npm/:_authToken=${NPM_AUTH}' \
+                  'always-auth=true' > "$HOME/.npmrc"
+                (cd packages/sdks/js && bun publish)
+                (cd packages/sdks/node && bun publish)
+                (cd packages/sdks/vue && bun publish)
+
+      - name: publish-python
+        needs: [check-npm, check-python, check-maven]
+        cubes:
+          - name: pypi_iam_token
+            image: cr.yandex/sourcecraft/yc-iam:latest
+            env:
+              ID_TOKEN: ${{ tokens.registry_publisher.id_token }}
+              YC_SA_ID: ${{ tokens.registry_publisher.service_account_id }}
+          - name: publish-python-package
+            image: python:3.11-slim
+            env:
+              TWINE_USERNAME: iam
+              TWINE_PASSWORD: ${{ cubes.pypi_iam_token.outputs.IAM_TOKEN }}
+            script:
+              - |
+                set -eu
+                test "$SOURCECRAFT_COMMIT_REF_NAME" = "sdk-v${SDK_VERSION}"
+                python -m pip install --disable-pip-version-check --no-cache-dir build==1.3.0 twine==6.2.0
+                cd packages/sdks/python
+                python -m build
+                python -m twine upload --non-interactive --repository-url "$PYPI_REGISTRY" dist/*
+
+      - name: publish-maven
+        needs: [check-npm, check-python, check-maven]
+        cubes:
+          - name: maven_iam_token
+            image: cr.yandex/sourcecraft/yc-iam:latest
+            env:
+              ID_TOKEN: ${{ tokens.registry_publisher.id_token }}
+              YC_SA_ID: ${{ tokens.registry_publisher.service_account_id }}
+          - name: publish-maven-package
+            image: maven:3.9.11-eclipse-temurin-21
+            env:
+              REGISTRY_USERNAME: iam
+              REGISTRY_PASSWORD: ${{ cubes.maven_iam_token.outputs.IAM_TOKEN }}
+            script:
+              - |
+                set -eu
+                test "$SOURCECRAFT_COMMIT_REF_NAME" = "sdk-v${SDK_VERSION}"
+                settings="$SOURCECRAFT_TASK_DATA/maven-settings.xml"
+                trap 'rm -f "$settings"' EXIT
+                printf '%s\n' \
+                  '<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">' \
+                  '  <servers><server><id>huyentry</id>' \
+                  '    <username>${env.REGISTRY_USERNAME}</username>' \
+                  '    <password>${env.REGISTRY_PASSWORD}</password>' \
+                  '  </server></servers>' \
+                  '</settings>' > "$settings"
+                cd packages/sdks/spring-boot
+                mvn --settings "$settings" --no-transfer-progress \
+                  -DaltDeploymentRepository="huyentry::${MAVEN_REGISTRY}" \
+                  deploy
