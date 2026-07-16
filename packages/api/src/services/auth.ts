@@ -1,4 +1,5 @@
 import { randomBytes, createHash } from 'node:crypto';
+import { chmod } from 'node:fs/promises';
 import { eq, and } from 'drizzle-orm';
 import { db, schema } from '../db';
 import { getRedis } from '../db/redis';
@@ -11,13 +12,11 @@ function envFlag(name: string, defaultValue: boolean): boolean {
   return ['1', 'true', 'yes', 'on'].includes(value.toLowerCase());
 }
 
-async function writeInitialPasswordFile(email: string, password: string, source: string): Promise<void> {
+export async function writeInitialPasswordFile(email: string, password: string, source: string): Promise<string> {
   const passwordFile = process.env.INITIAL_PASSWORD_FILE || '/data/initial_admin_password.txt';
-  try {
-    await Bun.write(passwordFile, `Email: ${email}\nPassword: ${password}\nSource: ${source}\n`);
-  } catch {
-    // File may not be writable in dev, logs still contain the initial credentials.
-  }
+  await Bun.write(passwordFile, `Email: ${email}\nPassword: ${password}\nSource: ${source}\n`);
+  await chmod(passwordFile, 0o600);
+  return passwordFile;
 }
 
 export async function bootstrapSuperadmin(): Promise<void> {
@@ -29,6 +28,7 @@ export async function bootstrapSuperadmin(): Promise<void> {
   if (existing.length > 0) {
     const syncConfiguredPassword = Boolean(configuredPassword) && envFlag('SUPERADMIN_SYNC_PASSWORD', false);
     if (syncConfiguredPassword && configuredPassword) {
+      const passwordFile = await writeInitialPasswordFile(email, configuredPassword, 'SUPERADMIN_PASSWORD');
       const passwordHash = await Bun.password.hash(configuredPassword, { algorithm: 'bcrypt' });
       await db.update(users)
         .set({
@@ -37,8 +37,7 @@ export async function bootstrapSuperadmin(): Promise<void> {
           updatedAt: new Date(),
         })
         .where(eq(users.id, existing[0].id));
-      await writeInitialPasswordFile(email, configuredPassword, 'SUPERADMIN_PASSWORD');
-      console.log(`[auth] Superadmin password synchronized from SUPERADMIN_PASSWORD for ${email}`);
+      console.log(`[auth] Superadmin password synchronized for ${email}; credentials stored in ${passwordFile}`);
       return;
     }
 
@@ -62,6 +61,12 @@ export async function bootstrapSuperadmin(): Promise<void> {
     return;
   }
 
+  const passwordFile = await writeInitialPasswordFile(
+    email,
+    password,
+    configuredPassword ? 'SUPERADMIN_PASSWORD' : 'generated',
+  );
+
   await db.insert(users).values({
     email,
     passwordHash,
@@ -70,18 +75,16 @@ export async function bootstrapSuperadmin(): Promise<void> {
     mustChangePassword,
   });
 
-  await writeInitialPasswordFile(email, password, configuredPassword ? 'SUPERADMIN_PASSWORD' : 'generated');
-
   console.log('══════════════════════════════════════════════');
-  console.log('  HUYENTRY.IO — INITIAL SUPERADMIN CREDENTIALS');
+  console.log('  HUYENTRY.IO — INITIAL SUPERADMIN CREATED');
   console.log('══════════════════════════════════════════════');
   console.log(`  Email:    ${email}`);
-  console.log(`  Password: ${password}`);
+  console.log(`  Credentials file: ${passwordFile}`);
   console.log('══════════════════════════════════════════════');
   if (configuredPassword) {
     console.log('  Password source: SUPERADMIN_PASSWORD');
   } else {
-    console.log('  ⚠️  Save this password. It will NOT be shown again.');
+    console.log('  Password source: generated and stored only in the credentials file');
   }
   if (mustChangePassword) {
     console.log('  ⚠️  You will be forced to change it on first login.');

@@ -1,37 +1,74 @@
-// @huyentry/js — Browser/Generic JavaScript SDK
+// @huyentry/js — Browser JavaScript SDK
+
+export type EventLevel = 'debug' | 'info' | 'warning' | 'error' | 'fatal';
 
 export interface HuyentryOptions {
-  dsn: string;                    // https://<key>@<host>/api/ingest/<key>
-  environment?: string;           // production, staging, development
-  release?: string;               // git hash, version
-  sampleRate?: number;            // 0.0 - 1.0, default 1.0
-  maxBreadcrumbs?: number;        // default 100
-  beforeSend?: (event: HuyentryEvent) => HuyentryEvent | null;
+  dsn: string;
+  enabled?: boolean;
+  environment?: string;
+  release?: string;
+  service?: string;
+  component?: string;
+  serverName?: string;
+  sampleRate?: number;
+  maxBreadcrumbs?: number;
+  maxQueueSize?: number;
+  requestTimeoutMs?: number;
+  retries?: number;
+  sendDefaultPii?: boolean;
+  debug?: boolean;
+  tags?: Record<string, string>;
+  contexts?: Record<string, unknown>;
+  beforeSend?: (event: HuyentryEvent, hint?: CaptureHint) => HuyentryEvent | null;
+  transport?: (event: HuyentryEvent) => Promise<Response | void>;
   integrations?: HuyentryIntegration[];
 }
 
+export interface CaptureHint {
+  mechanism?: string;
+  handled?: boolean;
+  level?: EventLevel;
+  tags?: Record<string, string>;
+  contexts?: Record<string, unknown>;
+  extra?: Record<string, unknown>;
+  fingerprint?: string[];
+  requestId?: string;
+  correlationId?: string;
+  traceId?: string;
+  message?: string;
+}
+
 export interface HuyentryEvent {
+  schema_version?: string;
   event_id?: string;
   timestamp?: string;
   environment?: string;
   release?: string;
+  service?: string;
+  component?: string;
+  level?: EventLevel;
+  handled?: boolean;
+  mechanism?: string;
+  fingerprint?: string[];
+  request_id?: string;
+  correlation_id?: string;
+  trace_id?: string;
+  message?: string;
   exception?: {
-    values?: {
+    values?: Array<{
       type: string;
       value: string;
       mechanism?: { type: string; handled?: boolean };
-      stacktrace?: {
-        frames: StackFrame[];
-      };
-    }[];
+      stacktrace?: { frames: StackFrame[] };
+    }>;
   };
   breadcrumbs?: Breadcrumb[];
   tags?: Record<string, string>;
-  user?: { id?: string; email?: string; ip_address?: string };
-  contexts?: Record<string, any>;
+  user?: { id?: string };
+  contexts?: Record<string, unknown>;
   request?: { url?: string; method?: string; headers?: Record<string, string> };
   sdk?: { name: string; version: string };
-  extra?: Record<string, any>;
+  extra?: Record<string, unknown>;
 }
 
 export interface StackFrame {
@@ -48,8 +85,8 @@ export interface Breadcrumb {
   timestamp: string;
   category: string;
   message: string;
-  level?: 'debug' | 'info' | 'warning' | 'error' | 'fatal';
-  data?: Record<string, any>;
+  level?: EventLevel;
+  data?: Record<string, unknown>;
 }
 
 export interface HuyentryIntegration {
@@ -58,199 +95,376 @@ export interface HuyentryIntegration {
 }
 
 const SDK_NAME = 'huyentry.js';
-const SDK_VERSION = '0.1.0';
+const SDK_VERSION = '0.2.0';
+const FILTERED = '[Filtered]';
+const SENSITIVE_KEY = /(^|[_-])(authorization|cookie|password|secret|token|api[_-]?key|dsn|private[_-]?key|body|payload|document|attachment|prompt|response|email|phone)([_-]|$)/i;
+
+function scrub(value: unknown, key = '', depth = 0): any {
+  if (SENSITIVE_KEY.test(key)) return FILTERED;
+  if (depth > 6) return '[Truncated]';
+  if (typeof value === 'string') {
+    return value.slice(0, 4096)
+      .replace(/https?:\/\/[^\s"'<>]+/gi, raw => safeUrl(raw))
+      .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, FILTERED)
+      .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, FILTERED)
+      .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, FILTERED)
+      .replace(/\+?\d[\d\s().-]{8,}\d/g, FILTERED);
+  }
+  if (Array.isArray(value)) return value.slice(0, 100).map(item => scrub(item, key, depth + 1));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).slice(0, 100).map(([childKey, child]) => [
+      childKey.slice(0, 100), scrub(child, childKey, depth + 1),
+    ]));
+  }
+  return value;
+}
+
+function safeUrl(raw: string): string {
+  try {
+    const url = new URL(raw, typeof location !== 'undefined' ? location.origin : undefined);
+    return `${url.origin}${url.pathname}`;
+  } catch {
+    return raw.split(/[?#]/, 1)[0];
+  }
+}
+
+function eventId(): string {
+  return globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+}
+
+export class Scope {
+  user?: { id?: string };
+  tags: Record<string, string> = {};
+  contexts: Record<string, unknown> = {};
+  extra: Record<string, unknown> = {};
+  breadcrumbs: Breadcrumb[] = [];
+
+  clone(): Scope {
+    const copy = new Scope();
+    copy.user = this.user ? { ...this.user } : undefined;
+    copy.tags = { ...this.tags };
+    copy.contexts = { ...this.contexts };
+    copy.extra = { ...this.extra };
+    copy.breadcrumbs = [...this.breadcrumbs];
+    return copy;
+  }
+
+  clear(): void {
+    this.user = undefined;
+    this.tags = {};
+    this.contexts = {};
+    this.extra = {};
+    this.breadcrumbs = [];
+  }
+}
 
 export class Huyentry {
-  private dsn: string;
-  private ingestUrl: string;
-  private options: HuyentryOptions;
-  private breadcrumbs: Breadcrumb[] = [];
-  private maxBreadcrumbs: number;
+  private readonly ingestUrl: string;
+  protected readonly baseScope = new Scope();
+  private readonly queue: HuyentryEvent[] = [];
+  private readonly idleWaiters = new Set<() => void>();
+  private sending = false;
+  private closed = false;
+  private dropped = 0;
+  private inTransport = false;
+  private inCapture = false;
+  private enabled: boolean;
 
-  constructor(options: HuyentryOptions) {
-    this.options = options;
-    this.dsn = options.dsn;
-    this.maxBreadcrumbs = options.maxBreadcrumbs || 100;
+  constructor(protected readonly options: HuyentryOptions) {
+    this.enabled = options.enabled !== false && !!options.dsn;
+    this.ingestUrl = this.parseDsn(options.dsn);
+    Object.assign(this.baseScope.tags, options.tags || {});
+    Object.assign(this.baseScope.contexts, options.contexts || {});
 
-    // Parse DSN: <proto>://<key>@<host>/api/ingest/<key>
-    const dsnMatch = options.dsn.match(/^(https?):\/\/([^@]+)@(.+)$/);
-    if (dsnMatch) {
-      this.ingestUrl = `${dsnMatch[1]}://${dsnMatch[3]}`;
-    } else {
-      this.ingestUrl = `/api/ingest/${options.dsn}`;
-    }
+    for (const integration of options.integrations || []) integration.setup?.(this);
 
-    // Setup integrations
-    if (options.integrations) {
-      for (const integration of options.integrations) {
-        integration.setup?.(this);
-      }
-    }
-
-    // Auto-capture unhandled errors (browser)
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      window.addEventListener('error', (e: ErrorEvent) => {
-        if (e.error) {
-          this.captureException(e.error, { mechanism: 'onerror' });
-        }
+      window.addEventListener('error', event => {
+        if (event.error) this.captureException(event.error, { mechanism: 'onerror', handled: false });
       });
-      window.addEventListener('unhandledrejection', (e: PromiseRejectionEvent) => {
-        const reason = e.reason instanceof Error ? e.reason : new Error(String(e.reason));
-        this.captureException(reason, { mechanism: 'onunhandledrejection' });
-      });
-    }
-
-    // Auto-capture unhandled errors (Node/Bun)
-    if (typeof process !== 'undefined') {
-      process.on('uncaughtException', (error: Error) => {
-        this.captureException(error, { mechanism: 'uncaughtException' });
-      });
-      process.on('unhandledRejection', (reason: any) => {
-        const error = reason instanceof Error ? reason : new Error(String(reason));
-        this.captureException(error, { mechanism: 'unhandledRejection' });
+      window.addEventListener('unhandledrejection', event => {
+        const error = event.reason instanceof Error ? event.reason : new Error(String(event.reason));
+        this.captureException(error, { mechanism: 'unhandledrejection', handled: false });
       });
     }
   }
 
-  // ── Public API ──
-
-  captureException(error: Error, options?: { mechanism?: string; tags?: Record<string, string> }): string {
-    const eventId = crypto.randomUUID?.() || Math.random().toString(36).slice(2);
-
-    const event: HuyentryEvent = {
-      event_id: eventId,
-      timestamp: new Date().toISOString(),
-      environment: this.options.environment,
-      release: this.options.release,
-      exception: {
-        values: [{
-          type: error.name || 'Error',
-          value: error.message,
-          mechanism: { type: options?.mechanism || 'generic', handled: !!options?.mechanism },
-          stacktrace: {
-            frames: this.parseStackTrace(error.stack || ''),
-          },
-        }],
-      },
-      breadcrumbs: [...this.breadcrumbs],
-      tags: { ...this.options.tags, ...options?.tags },
-      request: typeof window !== 'undefined' ? {
-        url: window.location.href,
-        method: 'GET',
-      } : undefined,
-      sdk: { name: SDK_NAME, version: SDK_VERSION },
-    };
-
-    // Sample rate
-    if (this.options.sampleRate !== undefined && Math.random() > this.options.sampleRate) {
-      return eventId;
-    }
-
-    // beforeSend hook
-    const finalEvent = this.options.beforeSend ? this.options.beforeSend(event) : event;
-    if (!finalEvent) return eventId;
-
-    this.send(finalEvent);
-    return eventId;
+  protected currentScope(): Scope {
+    return this.baseScope;
   }
 
-  captureMessage(message: string, options?: { level?: string; tags?: Record<string, string> }): string {
+  protected sdkInfo(): { name: string; version: string } {
+    return { name: SDK_NAME, version: SDK_VERSION };
+  }
+
+  captureException(error: Error, hint: CaptureHint = {}): string {
+    const id = eventId();
+    if (!this.enabled || this.closed || Math.random() > (this.options.sampleRate ?? 1)) return id;
+    if (this.inCapture) {
+      this.dropped += 1;
+      return id;
+    }
+
+    this.inCapture = true;
+    try {
+      const scope = this.currentScope();
+      const mechanism = hint.mechanism || 'manual';
+      const handled = hint.handled ?? true;
+      const event: HuyentryEvent = scrub({
+        schema_version: '0.2',
+        event_id: id,
+        timestamp: new Date().toISOString(),
+        environment: this.options.environment,
+        release: this.options.release,
+        service: this.options.service,
+        component: this.options.component,
+        level: hint.level || 'error',
+        handled,
+        mechanism,
+        fingerprint: hint.fingerprint,
+        request_id: hint.requestId,
+        correlation_id: hint.correlationId,
+        trace_id: hint.traceId,
+        message: hint.message,
+        exception: {
+          values: [{
+            type: error.name || 'Error',
+            value: error.message || error.name || 'Error',
+            mechanism: { type: mechanism, handled },
+            stacktrace: { frames: this.parseStackTrace(error.stack || '') },
+          }],
+        },
+        breadcrumbs: scope.breadcrumbs,
+        tags: { ...scope.tags, ...hint.tags },
+        user: scope.user,
+        contexts: { ...scope.contexts, ...hint.contexts },
+        request: typeof location !== 'undefined' ? { url: safeUrl(location.href), method: 'GET' } : undefined,
+        sdk: this.sdkInfo(),
+        extra: { ...scope.extra, ...hint.extra },
+      });
+
+      let finalEvent: HuyentryEvent | null = event;
+      try {
+        finalEvent = this.options.beforeSend ? this.options.beforeSend(event, hint) : event;
+      } catch {
+        finalEvent = null;
+      }
+      if (finalEvent) this.enqueue(scrub(finalEvent));
+    } finally {
+      this.inCapture = false;
+    }
+    return id;
+  }
+
+  captureMessage(message: string, level: EventLevel = 'info', hint: CaptureHint = {}): string {
     return this.captureException(new Error(message), {
-      mechanism: 'captureMessage',
-      tags: options?.tags,
+      ...hint,
+      level,
+      mechanism: hint.mechanism || 'captureMessage',
+      handled: hint.handled ?? true,
+      message,
     });
   }
 
   addBreadcrumb(breadcrumb: Omit<Breadcrumb, 'timestamp'>): void {
-    this.breadcrumbs.push({
-      timestamp: new Date().toISOString(),
-      ...breadcrumb,
-    });
-    if (this.breadcrumbs.length > this.maxBreadcrumbs) {
-      this.breadcrumbs = this.breadcrumbs.slice(-this.maxBreadcrumbs);
-    }
+    const scope = this.currentScope();
+    scope.breadcrumbs.push(scrub({ timestamp: new Date().toISOString(), ...breadcrumb }));
+    const max = this.options.maxBreadcrumbs ?? 100;
+    if (scope.breadcrumbs.length > max) scope.breadcrumbs.splice(0, scope.breadcrumbs.length - max);
   }
 
-  setUser(user: { id?: string; email?: string }): void {
-    (this as any)._user = user;
+  setUser(user: { id?: string } | null): void {
+    this.currentScope().user = user ? scrub(user) : undefined;
   }
 
   setTag(key: string, value: string): void {
-    if (!this.options.tags) this.options.tags = {};
-    (this.options as any).tags = { ...this.options.tags, [key]: value };
+    this.currentScope().tags[key] = String(scrub(value, key)).slice(0, 200);
   }
 
-  // ── Internal ──
+  setTags(tags: Record<string, string>): void {
+    for (const [key, value] of Object.entries(tags)) this.setTag(key, value);
+  }
+
+  setContext(key: string, value: unknown): void {
+    this.currentScope().contexts[key] = scrub(value, key);
+  }
+
+  setExtra(key: string, value: unknown): void {
+    this.currentScope().extra[key] = scrub(value, key);
+  }
+
+  configureScope(callback: (scope: Scope) => void): void {
+    callback(this.currentScope());
+  }
+
+  withScope<T>(callback: (scope: Scope) => T): T {
+    const previous = this.baseScope.clone();
+    const restore = () => Object.assign(this.baseScope, previous);
+    try {
+      const result = callback(this.baseScope);
+      if (result instanceof Promise) return result.finally(restore) as T;
+      restore();
+      return result;
+    } catch (error) {
+      restore();
+      throw error;
+    }
+  }
+
+  async flush(timeoutMs = 2000): Promise<boolean> {
+    if (!this.sending && this.queue.length === 0) return true;
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = (result: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this.idleWaiters.delete(onIdle);
+        resolve(result);
+      };
+      const onIdle = () => finish(true);
+      const timer = setTimeout(() => finish(false), Math.max(0, timeoutMs));
+      this.idleWaiters.add(onIdle);
+    });
+  }
+
+  async shutdown(timeoutMs = 2000): Promise<boolean> {
+    this.closed = true;
+    const flushed = await this.flush(timeoutMs);
+    this.enabled = false;
+    return flushed;
+  }
+
+  getDroppedEventCount(): number {
+    return this.dropped;
+  }
+
+  private parseDsn(dsn: string): string {
+    const match = dsn?.match(/^(https?):\/\/[^@]+@(.+)$/);
+    if (match) return `${match[1]}://${match[2]}`;
+    if (/^https?:\/\//.test(dsn || '')) return dsn;
+    if (dsn) return `/api/ingest/${dsn}`;
+    this.enabled = false;
+    return '';
+  }
 
   private parseStackTrace(stack: string): StackFrame[] {
-    if (!stack) return [];
-    const lines = stack.split('\n').filter(l => l.trim());
     const frames: StackFrame[] = [];
-    for (const line of lines) {
+    for (const line of stack.split('\n')) {
       const match = line.match(/^\s*at\s+(.+?)\s*\(?(.+?):(\d+):(\d+)\)?/);
-      if (match) {
-        frames.push({
-          function: match[1]?.trim(),
-          filename: match[2]?.trim(),
-          lineno: parseInt(match[3]),
-          colno: parseInt(match[4]),
-        });
-      }
+      if (match) frames.push({
+        function: match[1]?.trim(),
+        filename: match[2]?.trim(),
+        lineno: Number(match[3]),
+        colno: Number(match[4]),
+      });
     }
-    return frames;
+    return frames.slice(0, 50);
   }
 
-  private async send(event: HuyentryEvent): Promise<void> {
+  private enqueue(event: HuyentryEvent): void {
+    const max = Math.max(1, this.options.maxQueueSize ?? 100);
+    if (this.queue.length + (this.sending ? 1 : 0) >= max) {
+      this.dropped += 1;
+      return;
+    }
+    this.queue.push(event);
+    void this.drain();
+  }
+
+  private async drain(): Promise<void> {
+    if (this.sending) return;
+    this.sending = true;
     try {
-      await fetch(this.ingestUrl, {
+      while (this.queue.length > 0 && !this.inTransport) {
+        const event = this.queue.shift();
+        if (!event) break;
+        this.inTransport = true;
+        try {
+          await this.sendWithRetries(event);
+        } finally {
+          this.inTransport = false;
+        }
+      }
+    } finally {
+      this.sending = false;
+      if (this.queue.length === 0) {
+        for (const waiter of this.idleWaiters) waiter();
+        this.idleWaiters.clear();
+      }
+    }
+  }
+
+  private async sendWithRetries(event: HuyentryEvent): Promise<void> {
+    if (this.inTransport && !this.enabled) return;
+    const attempts = Math.max(1, (this.options.retries ?? 2) + 1);
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      try {
+        const response = this.options.transport
+          ? await this.options.transport(event)
+          : await this.fetchEvent(event);
+        if (!response || response.ok || (response.status !== 429 && response.status < 500)) return;
+        if (attempt + 1 < attempts) await this.backoff(response.headers.get('retry-after'), attempt);
+      } catch {
+        if (attempt + 1 < attempts) await this.backoff(null, attempt);
+      }
+    }
+    if (this.options.debug && typeof console !== 'undefined') console.debug('[huyentry] event delivery failed');
+  }
+
+  private async fetchEvent(event: HuyentryEvent): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.options.requestTimeoutMs ?? 2000);
+    try {
+      return await fetch(this.ingestUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(event),
+        signal: controller.signal,
       });
-    } catch (err) {
-      // Silently fail — don't create error loops
-      if (typeof console !== 'undefined') {
-        console.debug('[huyentry] Failed to send event:', err);
-      }
+    } finally {
+      clearTimeout(timer);
     }
+  }
+
+  private backoff(retryAfter: string | null, attempt: number): Promise<void> {
+    const retryAfterMs = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : 0;
+    const delay = Math.min(5000, retryAfterMs || 100 * 2 ** attempt + Math.floor(Math.random() * 100));
+    return new Promise(resolve => setTimeout(resolve, delay));
   }
 }
 
-// Auto-capture breadcrumbs for browser events
 export function browserBreadcrumbsIntegration(): HuyentryIntegration {
   return {
     name: 'breadcrumbs',
-    setup: (client: Huyentry) => {
+    setup: client => {
       if (typeof window === 'undefined') return;
-
-      // Click breadcrumbs
-      window.addEventListener('click', (e: MouseEvent) => {
-        const target = e.target as HTMLElement;
+      window.addEventListener('click', event => {
+        const target = event.target as HTMLElement;
         const tag = target?.tagName?.toLowerCase();
-        if (['button', 'a', 'input'].includes(tag)) {
-          client.addBreadcrumb({
-            category: 'ui.click',
-            message: `${tag}${target.id ? '#' + target.id : ''}${target.className ? '.' + target.className.split(' ')[0] : ''}`,
-          });
+        if (tag && ['button', 'a'].includes(tag)) {
+          const testId = target.getAttribute?.('data-testid');
+          client.addBreadcrumb({ category: 'ui.click', message: testId ? `${tag}[data-testid=${testId}]` : tag });
         }
       });
-
-      // Navigation breadcrumbs
-      const origPushState = history.pushState;
+      const originalPushState = history.pushState;
       history.pushState = function (...args) {
-        client.addBreadcrumb({
-          category: 'navigation',
-          message: args[2] ? `→ ${args[2]}` : 'pushState',
-        });
-        return origPushState.apply(this, args);
+        client.addBreadcrumb({ category: 'navigation', message: args[2] ? safeUrl(String(args[2])) : 'pushState' });
+        return originalPushState.apply(this, args);
       };
     },
   };
 }
 
-// Factory function
+let defaultClient: Huyentry | undefined;
+
 export function init(options: HuyentryOptions): Huyentry {
-  return new Huyentry(options);
+  defaultClient ||= new Huyentry(options);
+  return defaultClient;
+}
+
+export function getClient(): Huyentry | undefined {
+  return defaultClient;
 }
 
 export default Huyentry;

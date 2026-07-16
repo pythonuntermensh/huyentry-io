@@ -118,7 +118,7 @@ async function migrate() {
       project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
       name VARCHAR(255) NOT NULL,
       key_hash VARCHAR(255) NOT NULL,
-      key_prefix VARCHAR(8) NOT NULL,
+      key_prefix VARCHAR(16) NOT NULL,
       scopes JSONB DEFAULT '["read"]' NOT NULL,
       last_used_at TIMESTAMP,
       created_at TIMESTAMP DEFAULT NOW() NOT NULL
@@ -148,7 +148,7 @@ async function migrate() {
       updated_at TIMESTAMP DEFAULT NOW() NOT NULL
     );
     CREATE INDEX IF NOT EXISTS issues_project_idx ON issues(project_id);
-    CREATE INDEX IF NOT EXISTS issues_fingerprint_idx ON issues(project_id, fingerprint);
+    CREATE UNIQUE INDEX IF NOT EXISTS issues_project_fingerprint_unique_idx ON issues(project_id, fingerprint);
     CREATE INDEX IF NOT EXISTS issues_status_idx ON issues(status);
     CREATE INDEX IF NOT EXISTS issues_last_seen_idx ON issues(last_seen);
   `);
@@ -170,11 +170,31 @@ async function migrate() {
       runtime VARCHAR(100),
       sdk_name VARCHAR(100),
       sdk_version VARCHAR(50),
+      service VARCHAR(100),
+      component VARCHAR(100),
+      mechanism VARCHAR(100),
+      handled BOOLEAN DEFAULT TRUE NOT NULL,
+      symbolication_status VARCHAR(30) DEFAULT 'not_applicable' NOT NULL,
       clickhouse_event_id UUID,
       created_at TIMESTAMP DEFAULT NOW() NOT NULL
     );
     CREATE INDEX IF NOT EXISTS issue_events_issue_idx ON issue_events(issue_id);
     CREATE INDEX IF NOT EXISTS issue_events_ts_idx ON issue_events(timestamp);
+    CREATE UNIQUE INDEX IF NOT EXISTS issue_events_event_id_idx ON issue_events(event_id);
+  `);
+
+  // Transactional event outbox
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS event_outbox (
+      event_id UUID PRIMARY KEY,
+      event_payload JSONB NOT NULL,
+      alert_payload JSONB,
+      event_published_at TIMESTAMP,
+      alert_published_at TIMESTAMP,
+      attempts INTEGER DEFAULT 0 NOT NULL,
+      created_at TIMESTAMP DEFAULT NOW() NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS event_outbox_pending_idx ON event_outbox(event_published_at, alert_published_at);
   `);
 
   // Alert Rules
@@ -282,6 +302,29 @@ async function migrate() {
       END IF;
     END $$;
     CREATE INDEX IF NOT EXISTS issues_search_vector_idx ON issues USING GIN (search_vector);
+  `);
+
+  // ── Migration 003: Huyentry event contract 0.2 ──
+  console.log('[migrate] Applying migration 003: Event contract 0.2...');
+  await db.execute(sql`
+    ALTER TABLE api_keys ALTER COLUMN key_prefix TYPE VARCHAR(16);
+    ALTER TABLE issue_events ADD COLUMN IF NOT EXISTS service VARCHAR(100);
+    ALTER TABLE issue_events ADD COLUMN IF NOT EXISTS component VARCHAR(100);
+    ALTER TABLE issue_events ADD COLUMN IF NOT EXISTS mechanism VARCHAR(100);
+    ALTER TABLE issue_events ADD COLUMN IF NOT EXISTS handled BOOLEAN DEFAULT TRUE NOT NULL;
+    ALTER TABLE issue_events ADD COLUMN IF NOT EXISTS symbolication_status VARCHAR(30) DEFAULT 'not_applicable' NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS issue_events_event_id_idx ON issue_events(event_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS issues_project_fingerprint_unique_idx ON issues(project_id, fingerprint);
+    CREATE TABLE IF NOT EXISTS event_outbox (
+      event_id UUID PRIMARY KEY,
+      event_payload JSONB NOT NULL,
+      alert_payload JSONB,
+      event_published_at TIMESTAMP,
+      alert_published_at TIMESTAMP,
+      attempts INTEGER DEFAULT 0 NOT NULL,
+      created_at TIMESTAMP DEFAULT NOW() NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS event_outbox_pending_idx ON event_outbox(event_published_at, alert_published_at);
   `);
 
   console.log('[migrate] Migration complete!');

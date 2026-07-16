@@ -14,16 +14,33 @@ const CLICKHOUSE_DATABASE = process.env.CLICKHOUSE_DATABASE || 'huyentry';
 
 async function storeEvent(event: any) {
   const timestamp = new Date(event.timestamp);
+  const existing = await ch.query({
+    query: `SELECT count() AS count FROM ${CLICKHOUSE_DATABASE}.events WHERE event_id = {eventId:UUID}`,
+    query_params: { eventId: event.event_id },
+    format: 'JSONEachRow',
+  });
+  const rows = await existing.json<{ count: string }>();
+  if (Number(rows[0]?.count || 0) > 0) {
+    console.log(`[worker] Duplicate skipped: ${event.event_id?.slice(0, 8)}`);
+    return;
+  }
 
   await ch.insert({
     table: `${CLICKHOUSE_DATABASE}.events`,
     values: [{
       event_id: event.event_id,
+      schema_version: event.schema_version || '0.1',
       project_id: event.project_id,
       issue_id: event._issue_id || '00000000-0000-0000-0000-000000000000',
       timestamp: timestamp.toISOString().replace('T', ' ').slice(0, 23),
       environment: event.environment || 'production',
       release: event.release || '',
+      service: event.service || '',
+      component: event.component || '',
+      level: event.level || 'error',
+      handled: event.handled === false ? 0 : 1,
+      mechanism: event.mechanism || event.exception_mechanism || 'generic',
+      message: event.message || '',
       exception_type: event.exception_type || 'Unknown',
       exception_value: event.exception_value || '',
       exception_mechanism: event.exception_mechanism || '',
@@ -39,6 +56,11 @@ async function storeEvent(event: any) {
       request_headers: event.request_headers || '{}',
       sdk_name: event.sdk_name || '',
       sdk_version: event.sdk_version || '',
+      request_id: event.request_id || '',
+      correlation_id: event.correlation_id || '',
+      trace_id: event.trace_id || '',
+      custom_fingerprint: event.custom_fingerprint || [],
+      symbolication_status: event.symbolication_status || 'not_applicable',
       extra: event.extra || '{}',
     }],
     format: 'JSONEachRow',

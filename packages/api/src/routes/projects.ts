@@ -132,6 +132,12 @@ export const projectRoutes = new Elysia({ prefix: '/api/projects' })
     const auth = await requireAdmin(request.headers);
     if ('error' in auth) { set.status = auth.status; return { error: auth.error }; }
 
+    const [project] = await db.select({ id: projects.id }).from(projects).where(and(
+      eq(projects.id, params.id),
+      eq(projects.organizationId, auth.user.organizationId),
+    )).limit(1);
+    if (!project) { set.status = 404; return { error: 'Project not found' }; }
+
     const rawKey = `hk_${crypto.randomUUID().replace(/-/g, '')}`;
     const keyHash = await Bun.password.hash(rawKey, { algorithm: 'bcrypt' });
 
@@ -140,7 +146,7 @@ export const projectRoutes = new Elysia({ prefix: '/api/projects' })
       name: body.name,
       keyHash,
       keyPrefix: rawKey.slice(0, 11),
-      scopes: body.scopes || ['read', 'write'],
+      scopes: body.scopes || ['read'],
     });
 
     // Return full key only once
@@ -148,7 +154,11 @@ export const projectRoutes = new Elysia({ prefix: '/api/projects' })
   }, {
     body: t.Object({
       name: t.String(),
-      scopes: t.Optional(t.Array(t.String())),
+      scopes: t.Optional(t.Array(t.Union([
+        t.Literal('read'),
+        t.Literal('write'),
+        t.Literal('sourcemaps:write'),
+      ]))),
     }),
   })
 
@@ -156,6 +166,12 @@ export const projectRoutes = new Elysia({ prefix: '/api/projects' })
   .get('/:id/api-keys', async ({ params, request, headers, set }) => {
     const auth = await requireAdmin(request.headers);
     if ('error' in auth) { set.status = auth.status; return { error: auth.error }; }
+
+    const [project] = await db.select({ id: projects.id }).from(projects).where(and(
+      eq(projects.id, params.id),
+      eq(projects.organizationId, auth.user.organizationId),
+    )).limit(1);
+    if (!project) { set.status = 404; return { error: 'Project not found' }; }
 
     return db.select({
       id: apiKeys.id,

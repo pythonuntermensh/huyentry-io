@@ -71,28 +71,47 @@ Browser ← Nuxt Frontend (8080) ← Query API (3001) ←─┘
 
 ## SDK Integration
 
-For LabelsDev service-by-service rollout, see [docs/integrations/labelsdev-services.md](docs/integrations/labelsdev-services.md).
+SDKs use the shared `0.2.0` event contract. The older [LabelsDev guide](docs/integrations/labelsdev-services.md) is retained as historical context only.
 
 ### JavaScript / Vue / Nuxt
 ```js
-import { Huyentry } from '@huyentry/js';
-const huyentry = new Huyentry({
+import { init } from '@huyentry/js';
+const huyentry = init({
   dsn: 'https://<your_public_key>@<your_host>/api/ingest/<your_public_key>',
   environment: 'production',
+  release: 'frontend@<git-sha>',
+  service: 'frontend',
+  component: 'user',
 });
 ```
+
+Vue applications install `huyentryPlugin` from `@huyentry/vue` with the same options.
 
 ### Python
 ```python
 import huyentry
-huyentry.init(dsn="https://<key>@<host>/api/ingest/<key>")
+client = huyentry.init(
+    dsn="https://<key>@<host>/api/ingest/<key>",
+    environment="production",
+    release="service@<git-sha>",
+    service="service",
+    component="api",
+)
 ```
 
 ### Node.js / Bun
 ```js
-import Huyentry from '@huyentry/node';
-const huyentry = new Huyentry({ dsn: '...' });
+import { init } from '@huyentry/node';
+const huyentry = init({
+  dsn: 'https://<key>@<host>/api/ingest/<key>',
+  environment: 'production',
+  release: 'service@<git-sha>',
+  service: 'service',
+  component: 'worker',
+});
 ```
+
+All clients provide scoped context, `captureException`, `captureMessage`, breadcrumbs, tags/contexts, `beforeSend`, `flush(timeout)`, and `shutdown(timeout)`. Server integrations isolate request/task context with AsyncLocalStorage, `contextvars`, or thread-local scope.
 
 ## Services
 

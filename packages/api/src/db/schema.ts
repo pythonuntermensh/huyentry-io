@@ -86,7 +86,7 @@ export const apiKeys = pgTable('api_keys', {
   projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }).notNull(),
   name: varchar('name', { length: 255 }).notNull(),
   keyHash: varchar('key_hash', { length: 255 }).notNull(),
-  keyPrefix: varchar('key_prefix', { length: 8 }).notNull(),
+  keyPrefix: varchar('key_prefix', { length: 16 }).notNull(),
   scopes: jsonb('scopes').default('["read"]').notNull(),
   lastUsedAt: timestamp('last_used_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -116,7 +116,7 @@ export const issues = pgTable('issues', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 }, (table) => ({
   projectIdx: index('issues_project_idx').on(table.projectId),
-  fingerprintIdx: index('issues_fingerprint_idx').on(table.projectId, table.fingerprint),
+  fingerprintUniqueIdx: uniqueIndex('issues_project_fingerprint_unique_idx').on(table.projectId, table.fingerprint),
   statusIdx: index('issues_status_idx').on(table.status),
   lastSeenIdx: index('issues_last_seen_idx').on(table.lastSeen),
 }));
@@ -137,11 +137,30 @@ export const issueEvents = pgTable('issue_events', {
   runtime: varchar('runtime', { length: 100 }),
   sdkName: varchar('sdk_name', { length: 100 }),
   sdkVersion: varchar('sdk_version', { length: 50 }),
+  service: varchar('service', { length: 100 }),
+  component: varchar('component', { length: 100 }),
+  mechanism: varchar('mechanism', { length: 100 }),
+  handled: boolean('handled').default(true).notNull(),
+  symbolicationStatus: varchar('symbolication_status', { length: 30 }).default('not_applicable').notNull(),
   clickhouseEventId: uuid('clickhouse_event_id'), // reference to ClickHouse
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => ({
   issueIdx: index('issue_events_issue_idx').on(table.issueId),
   timestampIdx: index('issue_events_ts_idx').on(table.timestamp),
+  eventIdIdx: uniqueIndex('issue_events_event_id_idx').on(table.eventId),
+}));
+
+// ── Transactional event outbox ──
+export const eventOutbox = pgTable('event_outbox', {
+  eventId: uuid('event_id').primaryKey(),
+  eventPayload: jsonb('event_payload').notNull(),
+  alertPayload: jsonb('alert_payload'),
+  eventPublishedAt: timestamp('event_published_at'),
+  alertPublishedAt: timestamp('alert_published_at'),
+  attempts: integer('attempts').default(0).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  pendingIdx: index('event_outbox_pending_idx').on(table.eventPublishedAt, table.alertPublishedAt),
 }));
 
 // ── Alert Rules ──

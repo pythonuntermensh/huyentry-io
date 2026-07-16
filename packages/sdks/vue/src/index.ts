@@ -1,6 +1,6 @@
 // @huyentry/vue — Vue 3 / Nuxt 3 SDK plugin
 import { Huyentry, browserBreadcrumbsIntegration, type HuyentryOptions } from '@huyentry/js';
-import type { App, Plugin } from 'vue';
+import { inject, type App, type Plugin } from 'vue';
 
 export interface VueHuyentryOptions extends HuyentryOptions {
   vue?: {
@@ -51,27 +51,10 @@ export const huyentryPlugin: Plugin = {
   },
 };
 
-// Nuxt module
-export default function huyentryNuxtModule(options: VueHuyentryOptions) {
-  // Return Nuxt module definition
-  return {
-    name: '@huyentry/vue',
-    hooks: {
-      'app:created'(_nuxtApp: any) {
-        // Will be fully implemented in Nuxt context
-      },
-    },
-  };
-}
-
 // Composition API composable
 export function useHuyentry(): Huyentry | null {
-  try {
-    const { inject } = require('vue');
-    return inject('huyentry', null);
-  } catch {
-    return null;
-  }
+  return inject<Huyentry | null>('huyentry', null);
 }
 
 export { Huyentry };
+export default huyentryPlugin;

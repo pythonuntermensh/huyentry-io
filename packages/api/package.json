@@ -11,6 +11,7 @@
     "@clickhouse/client": "^1.8.0",
     "@elysiajs/cors": "^1.1.0",
     "@elysiajs/jwt": "^1.1.0",
+    "@jridgewell/trace-mapping": "0.3.31",
     "amqplib": "^0.10.4",
     "bcryptjs": "^2.4.3",
     "drizzle-orm": "^0.36.0",
