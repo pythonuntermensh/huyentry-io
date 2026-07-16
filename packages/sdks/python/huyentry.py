@@ -29,7 +29,7 @@ _SENSITIVE_KEY = re.compile(
 _EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
 _JWT = re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b")
 _BEARER = re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]+", re.I)
-_PHONE = re.compile(r"\+?\d[\d\s().-]{8,}\d")
+_PHONE = re.compile(r"(?<![:\d])\+?(?:\d[\s().-]*){9,}\d(?!\d)")
 _URL = re.compile(r"https?://[^\s\"'<>]+", re.I)
 
 
@@ -171,7 +171,7 @@ class HuyentryClient:
         try:
             error = error or sys.exc_info()[1] or Exception("Unknown error")
             scope = self._current_scope()
-            event = _scrub({
+            event = _scrub({key: value for key, value in {
                 "schema_version": "0.2",
                 "event_id": event_id,
                 "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()),
@@ -199,7 +199,7 @@ class HuyentryClient:
                 "contexts": {**scope.contexts, **(contexts or {})},
                 "extra": {**scope.extra, **(extra or {})},
                 "sdk": {"name": "huyentry.python", "version": __version__},
-            })
+            }.items() if value is not None})
             try:
                 event = self.before_send(event, {"error": error}) if self.before_send else event
             except Exception:

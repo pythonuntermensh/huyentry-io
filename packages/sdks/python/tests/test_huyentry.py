@@ -28,6 +28,8 @@ class HuyentryClientTest(unittest.TestCase):
         self.assertTrue(client.flush(1.0))
         self.assertEqual(sent[0]["level"], "warning")
         self.assertEqual(sent[0]["user"]["id"], "user-1")
+        self.assertRegex(sent[0]["timestamp"], r"^\d{4}-")
+        self.assertNotIn("fingerprint", sent[0])
         self.assertIsInstance(sent[0]["exception"]["values"][0]["stacktrace"]["frames"][0]["lineno"], int)
         self.assertNotIn("person@example.test", str(sent[0]))
         self.assertNotIn("secret", str(sent[0]))
