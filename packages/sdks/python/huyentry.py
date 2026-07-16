@@ -29,7 +29,7 @@ _SENSITIVE_KEY = re.compile(
 _EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I)
 _JWT = re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b")
 _BEARER = re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]+", re.I)
-_PHONE = re.compile(r"\+?(?:\d[\s().-]*){9,}\d")
+_PHONE = re.compile(r"(?<![:\d])\+?(?:\d[\s().-]*){9,}\d(?!\d)")
 _URL = re.compile(r"https?://[^\s\"'<>]+", re.I)
 
 

@@ -92,7 +92,7 @@ public final class Huyentry {
                 Pattern.CASE_INSENSITIVE);
         private static final Pattern EMAIL = Pattern.compile("\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b", Pattern.CASE_INSENSITIVE);
         private static final Pattern BEARER = Pattern.compile("\\bBearer\\s+[A-Za-z0-9._~+/=-]+", Pattern.CASE_INSENSITIVE);
-        private static final Pattern PHONE = Pattern.compile("\\+?(?:\\d[\\s().-]*){9,}\\d");
+        private static final Pattern PHONE = Pattern.compile("(?<![:\\d])\\+?(?:\\d[\\s().-]*){9,}\\d(?!\\d)");
         private static final Pattern URL = Pattern.compile("https?://[^\\s\\\"'<>]+", Pattern.CASE_INSENSITIVE);
 
         private final String ingestUrl;
