@@ -6,7 +6,7 @@
 
     <groupId>com.huyentry</groupId>
     <artifactId>huyentry-spring-boot-starter</artifactId>
-    <version>0.2.0</version>
+    <version>0.2.1</version>
     <packaging>jar</packaging>
     <name>Huyentry Spring Boot Starter</name>
     <description>Huyentry.io error monitoring SDK for Spring Boot</description>

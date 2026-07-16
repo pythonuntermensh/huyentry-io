@@ -40,6 +40,12 @@ class HuyentryTest {
                 .sorted().toList());
         assertFalse(events.toString().contains("person@example.test"));
         assertFalse(events.toString().contains("secret"));
+        Map<?, ?> exception = (Map<?, ?>) events.get(0).get("exception");
+        List<?> values = (List<?>) exception.get("values");
+        Map<?, ?> value = (Map<?, ?>) values.get(0);
+        Map<?, ?> stacktrace = (Map<?, ?>) value.get("stacktrace");
+        List<?> frames = (List<?>) stacktrace.get("frames");
+        assertInstanceOf(Number.class, ((Map<?, ?>) frames.get(0)).get("lineno"));
         assertEquals(2, client.getDroppedEventCount());
         assertTrue(client.shutdown(Duration.ofSeconds(1)));
     }

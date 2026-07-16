@@ -95,13 +95,13 @@ export interface HuyentryIntegration {
 }
 
 const SDK_NAME = 'huyentry.js';
-const SDK_VERSION = '0.2.0';
+const SDK_VERSION = '0.2.1';
 const FILTERED = '[Filtered]';
 const SENSITIVE_KEY = /(^|[_-])(authorization|cookie|password|secret|token|api[_-]?key|dsn|private[_-]?key|body|payload|document|attachment|prompt|response|email|phone)([_-]|$)/i;
 
 function scrub(value: unknown, key = '', depth = 0): any {
   if (SENSITIVE_KEY.test(key)) return FILTERED;
-  if (depth > 6) return '[Truncated]';
+  if (depth > 10) return '[Truncated]';
   if (typeof value === 'string') {
     return value.slice(0, 4096)
       .replace(/https?:\/\/[^\s"'<>]+/gi, raw => safeUrl(raw))
