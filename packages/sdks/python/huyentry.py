@@ -1,4 +1,4 @@
-"""Huyentry Python SDK 0.2.0."""
+"""Huyentry Python SDK 0.2.1."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 _FILTERED = "[Filtered]"
 _SENSITIVE_KEY = re.compile(
@@ -36,7 +36,7 @@ _URL = re.compile(r"https?://[^\s\"'<>]+", re.I)
 def _scrub(value, key="", depth=0):
     if _SENSITIVE_KEY.search(key):
         return _FILTERED
-    if depth > 6:
+    if depth > 10:
         return "[Truncated]"
     if isinstance(value, str):
         cleaned = _URL.sub(lambda match: _safe_url(match.group(0)), value[:4096])

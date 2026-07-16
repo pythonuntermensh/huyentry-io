@@ -20,6 +20,7 @@ describe('@huyentry/js', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].level).toBe('warning');
     expect(sent[0].user?.id).toBe('user-1');
+    expect(typeof sent[0].exception?.values?.[0]?.stacktrace?.frames?.[0]?.lineno).toBe('number');
     expect(JSON.stringify(sent[0])).not.toContain('person@example.test');
     expect(JSON.stringify(sent[0])).not.toContain('secret');
   });

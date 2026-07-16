@@ -51,14 +51,14 @@
     },
     "packages/sdks/js": {
       "name": "@huyentry/js",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "devDependencies": {
         "typescript": "^5.6.0",
       },
     },
     "packages/sdks/node": {
       "name": "@huyentry/node",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@huyentry/js": "workspace:*",
       },
@@ -68,7 +68,7 @@
     },
     "packages/sdks/vue": {
       "name": "@huyentry/vue",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@huyentry/js": "workspace:*",
       },

@@ -220,7 +220,7 @@ public final class Huyentry {
                 Map<String, Object> extras = new LinkedHashMap<>(scope.extra);
                 if (extra != null) extras.putAll(extra);
                 event.put("extra", extras);
-                event.put("sdk", Map.of("name", "huyentry.spring-boot", "version", "0.2.0"));
+                event.put("sdk", Map.of("name", "huyentry.spring-boot", "version", "0.2.1"));
 
                 Map<String, Object> finalEvent = scrubMap(event);
                 try {
@@ -340,7 +340,7 @@ public final class Huyentry {
         @SuppressWarnings("unchecked")
         private static Object scrub(Object value, String key, int depth) {
             if (SENSITIVE_KEY.matcher(key).find()) return "[Filtered]";
-            if (depth > 6) return "[Truncated]";
+            if (depth > 10) return "[Truncated]";
             if (value instanceof String text) {
                 String bounded = text.substring(0, Math.min(4096, text.length()));
                 String cleaned = URL.matcher(bounded).replaceAll(match -> Matcher.quoteReplacement(stripUrlSecrets(match.group())));

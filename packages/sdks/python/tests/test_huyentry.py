@@ -21,10 +21,14 @@ class HuyentryClientTest(unittest.TestCase):
         with client.with_scope():
             client.set_user(id="user-1")
             client.set_context("job", {"id": "job-1", "token": "secret"})
-            client.capture_message("failed for person@example.test", level="warning")
+            try:
+                raise RuntimeError("failed for person@example.test")
+            except RuntimeError as error:
+                client.capture_exception(error, level="warning")
         self.assertTrue(client.flush(1.0))
         self.assertEqual(sent[0]["level"], "warning")
         self.assertEqual(sent[0]["user"]["id"], "user-1")
+        self.assertIsInstance(sent[0]["exception"]["values"][0]["stacktrace"]["frames"][0]["lineno"], int)
         self.assertNotIn("person@example.test", str(sent[0]))
         self.assertNotIn("secret", str(sent[0]))
         client.shutdown()

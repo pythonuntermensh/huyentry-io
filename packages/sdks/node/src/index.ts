@@ -28,7 +28,7 @@ export class NodeHuyentry extends Huyentry {
   }
 
   protected sdkInfo(): { name: string; version: string } {
-    return { name: 'huyentry.node', version: '0.2.0' };
+    return { name: 'huyentry.node', version: '0.2.1' };
   }
 
   withScope<T>(callback: (scope: Scope) => T): T {
