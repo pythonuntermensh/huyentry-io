@@ -108,7 +108,7 @@ function scrub(value: unknown, key = '', depth = 0): any {
       .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, FILTERED)
       .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, FILTERED)
       .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, FILTERED)
-      .replace(/\+?\d[\d\s().-]{8,}\d/g, FILTERED);
+      .replace(/\+?(?:\d[\s().-]*){9,}\d/g, FILTERED);
   }
   if (Array.isArray(value)) return value.slice(0, 100).map(item => scrub(item, key, depth + 1));
   if (value && typeof value === 'object') {
